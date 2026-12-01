@@ -1,0 +1,323 @@
+[
+  {
+    "id": "01",
+    "milestone": "Prototype",
+    "type": "Task",
+    "labels": [
+      "enhancement"
+    ],
+    "title": "Projektstruktur und lokale Konfiguration einrichten",
+    "requirements": "Q01, Q04, Q05, Q06",
+    "task": "Eine ausführbare Python-Projektstruktur bereitstellen. Recherchethema, Google-Trefferlimit, lokales Sprachmodell und Chromium-Installation werden an den dokumentierten Stellen gepflegt.",
+    "checks": [
+      "Das Projekt lässt sich lokal in Visual Studio Code öffnen und starten.",
+      "Das Suchthema steht in einer Python-Datei. Die Beispielkonfiguration zeigt Suchgrenzen und die Ollama-Anbindung.",
+      "Die Browserrecherche startet ohne API-Schlüssel. Eine .env.example zeigt die vorgesehenen E-Mail-Einstellungen.",
+      "Die README beschreibt Einrichtung und Start des Suchlaufs."
+    ]
+  },
+  {
+    "id": "02",
+    "milestone": "Prototype",
+    "type": "Task",
+    "labels": [
+      "enhancement"
+    ],
+    "title": "LLM-gesteuerte Google-Recherche zum festen Thema implementieren",
+    "requirements": "R01, R05",
+    "task": "Ollama startet die Google-Suche zum festen Recherchethema. Playwright liest die obersten organischen Treffer in Chromium aus. Ollama fordert die Einstiegsseite und bei Bedarf angebotene Unterseiten über dasselbe Browserwerkzeug an.",
+    "checks": [
+      "Die Suchanfrage entspricht dem dauerhaft hinterlegten Thema in agent/search_topic.py.",
+      "Die Recherche verarbeitet standardmäßig die fünf obersten eindeutigen organischen Treffer in Rangfolge.",
+      "Ein Modell-Werkzeug fordert den sichtbaren Seiteninhalt aus Chromium an. Das Modell kann bei Bedarf Links desselben Hosts auswählen.",
+      "Seiteninhalt und aufgelöste Quell-URL sind für die spätere Verarbeitung verfügbar. Einzelne Abruffehler sind erkennbar."
+    ]
+  },
+  {
+    "id": "03",
+    "milestone": "Prototype",
+    "type": "Task",
+    "labels": [
+      "llm"
+    ],
+    "title": "Produkte und Relevanz anhand gelesener Seiten mit Ollama erkennen",
+    "requirements": "R04, Q02",
+    "task": "Das lokale Ollama-Modell bewertet gelesene Seiten anhand des Recherchethemas und extrahiert die ersten strukturierten Produktdaten aus konkreten Angeboten.",
+    "checks": [
+      "Für eine passende Angebotsseite werden Name, Beschreibung, Preis und belegte Quell-URL ausgegeben.",
+      "Beispielseiten ohne konkrete Produkte bleiben ohne Eintrag. Dazu zählen reine Kategorien, Ratgeber und Foren.",
+      "Fehlende Beschreibungen und Preise werden als null ausgegeben. Die Ausgabe und die Zuordnung zur gelesenen Quellseite werden geprüft.",
+      "Das Modell ist in config.yaml austauschbar. Die Produktauswertung findet lokal in Ollama statt."
+    ]
+  },
+  {
+    "id": "04",
+    "milestone": "Prototype",
+    "type": "Task",
+    "labels": [
+      "datenbank"
+    ],
+    "title": "SQLite-Datenbank für den Prototyp anlegen",
+    "requirements": "Q01, R09",
+    "task": "Eine erste SQLite-Datenbank mit den für die Demo benötigten Produktfeldern anlegen und die Speicherung aus Python implementieren.",
+    "checks": [
+      "Die Datenbank wird bei Bedarf automatisch angelegt.",
+      "Mindestens Produktname, Beschreibung, Preis und Quell-URL können gespeichert werden.",
+      "Ein gespeicherter Datensatz lässt sich nach einem Neustart wieder auslesen."
+    ]
+  },
+  {
+    "id": "05",
+    "milestone": "Prototype",
+    "type": "Feature",
+    "labels": [
+      "enhancement",
+      "test"
+    ],
+    "title": "Vollständigen Prototyp-Suchlauf in Visual Studio Code ermöglichen",
+    "requirements": "R02, R09, Q06; Zwischenziel 27.11.2026",
+    "task": "Den LLM-gesteuerten Suchlauf vom dauerhaften Thema über Google und Chromium bis zur lokalen Produktextraktion und SQLite-Speicherung verbinden.",
+    "checks": [
+      "Ein Suchlauf kann über die Run-Funktion in Visual Studio Code oder mit python main.py ausgelöst werden.",
+      "Mindestens ein passendes Angebot aus einem gefundenen Google-Treffer wird mit Quell-URL ohne manuelle Freigabe gespeichert.",
+      "Browsertests prüfen Google- und Produktseiten in Chromium. Ein reproduzierbarer Test prüft den Suchlauf mit simulierten Modellantworten und einer temporären SQLite-Datenbank.",
+      "Ein Live-Demo-Lauf verwendet das dokumentierte Setup mit Ollama und Playwright ohne Recherche-API-Schlüssel."
+    ]
+  },
+  {
+    "id": "06",
+    "milestone": "Kernfunktionen",
+    "type": "Feature",
+    "labels": [
+      "enhancement"
+    ],
+    "title": "Recherchethema, Suchgrenzen und Produktfilter pflegen",
+    "requirements": "R01, R03, R12, R15",
+    "task": "Das dauerhafte Recherchethema in einer Python-Datei pflegen. Die Anzahl organischer Google-Treffer, Seitenabrufe pro Treffer und übernommener Produkte separat in YAML einstellen. Modifikationsbereiche, Preisklasse und eine Begrenzung aktueller Ergebnisse für den Initiallauf bleiben Teil dieses Tickets.",
+    "checks": [
+      "Das Thema in agent/search_topic.py wird bei jedem Suchlauf verwendet.",
+      "Suchlimit, Abruflimit pro Treffer und Produktlimit sind unabhängig einstellbar. Standardmäßig werden bis zu fünf organische Google-Treffer geprüft.",
+      "Bereich und Preisklasse lassen sich ohne Codeänderung einstellen.",
+      "Der Initiallauf lässt sich anhand der vereinbarten Begrenzung aktueller Ergebnisse und des Produktlimits eingrenzen."
+    ]
+  },
+  {
+    "id": "07",
+    "milestone": "Kernfunktionen",
+    "type": "Task",
+    "labels": [
+      "llm",
+      "test"
+    ],
+    "title": "Alle Produktfelder nach festem Schema extrahieren",
+    "requirements": "R04, R05; T01",
+    "task": "Die LLM-Extraktion auf das vollständige Datenschema erweitern und das Ausgabeformat validieren: Bereich, Kategorie, Modifikation, Beschreibung, Legalität, Preis, Quelle, Quellentyp und Tags. Die Quell-URL muss erhalten bleiben.",
+    "checks": [
+      "Jeder extrahierte Datensatz enthält alle neun definierten Felder sowie die Quell-URL.",
+      "Die Ausgabe hat ein festes, programmatisch prüfbares Format.",
+      "Beispielseiten werden mit erwarteten Extraktionsergebnissen getestet."
+    ]
+  },
+  {
+    "id": "08",
+    "milestone": "Kernfunktionen",
+    "type": "Task",
+    "labels": [
+      "datenbank"
+    ],
+    "title": "Datenbank um vollständige Felder und Zeitstempel erweitern",
+    "requirements": "R05, R06, R09, Q03",
+    "task": "Das SQLite-Schema auf alle erforderlichen Produktfelder erweitern. Neue Produkte automatisch speichern und Erstellungs- sowie Änderungsdatum konsistent verwalten. Das Schema soll später erweiterbar bleiben.",
+    "checks": [
+      "Alle Felder der Extraktion einschließlich Quell-URL werden gespeichert.",
+      "Jeder neue Eintrag erhält ein Erstellungsdatum.",
+      "Ein Änderungsdatum wird bei einer tatsächlichen Änderung gesetzt; das Erstellungsdatum bleibt erhalten."
+    ]
+  },
+  {
+    "id": "09",
+    "milestone": "Kernfunktionen",
+    "type": "Task",
+    "labels": [
+      "duplicate",
+      "datenbank"
+    ],
+    "title": "Doppelte Produkte bei wiederholten Suchläufen vermeiden",
+    "requirements": "R07; T03",
+    "task": "Vor der Speicherung anhand normalisierter Quell-URL und Produktkennung bzw. Produktnamen prüfen, ob ein Eintrag bereits vorhanden ist.",
+    "checks": [
+      "Ein identisches Produkt desselben Shops wird nur einmal gespeichert.",
+      "Ein direkt wiederholter Suchlauf erzeugt keine zusätzlichen Duplikate.",
+      "Unveränderte Einträge behalten ihre bisherigen Zeitstempel."
+    ]
+  },
+  {
+    "id": "10",
+    "milestone": "Kernfunktionen",
+    "type": "Task",
+    "labels": [
+      "datenbank",
+      "enhancement"
+    ],
+    "title": "Inhaltliche Änderungen an bestehenden Produkten erkennen",
+    "requirements": "R06, R10",
+    "task": "Erneut gefundene Produkte mit der gespeicherten Version vergleichen und nur inhaltliche Änderungen übernehmen. Die Änderungen müssen für den Delta-Report erkennbar sein.",
+    "checks": [
+      "Eine geänderte Produktangabe wird in der Datenbank aktualisiert.",
+      "Bei einer echten Änderung wird das Änderungsdatum gesetzt.",
+      "Unveränderte Produkte werden nicht als geändert gemeldet."
+    ]
+  },
+  {
+    "id": "11",
+    "milestone": "Kernfunktionen",
+    "type": "Feature",
+    "labels": [
+      "enhancement"
+    ],
+    "title": "Delta-Report mit Neuzugängen und Änderungen erzeugen",
+    "requirements": "R10, R11; UC02",
+    "task": "Nach jedem Suchlauf einen Bericht erstellen, der neue und inhaltlich geänderte Produkte seit dem vorherigen Lauf als CSV-Text auflistet. Quell-URLs müssen enthalten sein.",
+    "checks": [
+      "Der Report unterscheidet neue von geänderten Einträgen.",
+      "Die Produktliste liegt als CSV-Text für den E-Mail-Text vor und enthält Quell-URLs.",
+      "Falls nichts neu oder geändert ist, enthält der Report eine eindeutige Leermeldung."
+    ]
+  },
+  {
+    "id": "12",
+    "milestone": "Kernfunktionen",
+    "type": "Feature",
+    "labels": [
+      "enhancement"
+    ],
+    "title": "Delta-Report nach dem Suchlauf per E-Mail versenden",
+    "requirements": "R11, Q04; T05",
+    "task": "Den erzeugten Delta-Report nach einem erfolgreichen Suchlauf an einen konfigurierten Empfänger senden. Die CSV-Liste steht direkt im Text der E-Mail, nicht nur im Anhang.",
+    "checks": [
+      "Eine Test-E-Mail wird erfolgreich an einen konfigurierten Empfänger gesendet.",
+      "Der E-Mail-Text enthält die CSV-Liste mit neuen und geänderten Einträgen.",
+      "Passwörter und Versand-Zugangsdaten stehen nicht im Repository."
+    ]
+  },
+  {
+    "id": "13",
+    "milestone": "Kernfunktionen",
+    "type": "Task",
+    "labels": [
+      "test"
+    ],
+    "title": "Kernfunktionen anhand dynamischer Google-Treffer prüfen",
+    "requirements": "T01, T02, T03, T05; Zwischenziel 20.12.2026",
+    "task": "Den vollständigen Suchlauf mit den ersten fünf organischen Google-Treffern zum konfigurierten Thema prüfen. Rangfolge und Testangebote für reproduzierbare Prüfungen in Beispieldaten festhalten und einen Live-Lauf dokumentieren.",
+    "checks": [
+      "Der Test prüft, dass bis zu fünf organische Treffer in Rangfolge ausgewertet werden und getrennte Abruf- und Produktgrenzen eingehalten werden.",
+      "Ein wiederholter Lauf mit denselben Quellen erzeugt keine doppelten Produkte.",
+      "Neue und geänderte Produkte erscheinen im per E-Mail versendeten Delta-Report.",
+      "Der Live-Test dokumentiert Suchthema, analysierte Treffer, relevante Produkte und Quell-URLs."
+    ]
+  },
+  {
+    "id": "14",
+    "milestone": "Feinschliff",
+    "type": "Feature",
+    "labels": [
+      "duplicate",
+      "llm"
+    ],
+    "title": "Mögliche Duplikate zwischen verschiedenen Shops markieren",
+    "requirements": "R08; T04",
+    "task": "Shopübergreifende Duplikatkandidaten in zwei Schritten erkennen: zuerst Kategorie und normalisierten Produktnamen vergleichen, danach bei ähnlichen Treffern lokal per LLM prüfen. Kandidaten mit eindeutiger ID markieren, aber nicht automatisch zusammenführen.",
+    "checks": [
+      "Ein Beispielprodukt aus zwei Shops wird als möglicher Duplikatkandidat erkannt.",
+      "Der Kandidat erhält eine eindeutige ID für die spätere Entscheidung.",
+      "Ohne Bestätigung findet keine Zusammenführung statt."
+    ]
+  },
+  {
+    "id": "15",
+    "milestone": "Feinschliff",
+    "type": "Feature",
+    "labels": [
+      "duplicate",
+      "datenbank"
+    ],
+    "title": "Duplikate manuell bestätigen oder verwerfen",
+    "requirements": "R08; Abschnitt 5 der Spezifikation",
+    "task": "Einen Befehl in Visual Studio Code bereitstellen, um einen Duplikatkandidaten anhand seiner ID zu bestätigen oder abzulehnen. Bei Bestätigung Quellen und Preisbereich zusammenführen; bei Ablehnung getrennt lassen.",
+    "checks": [
+      "Ein Kandidat kann über seine ID bestätigt oder abgelehnt werden.",
+      "Bei Bestätigung werden die zusätzliche Shop-Quelle, Preis-Minimum/-Maximum und Änderungsdatum aktualisiert.",
+      "Bei Ablehnung bleiben die Einträge getrennt."
+    ]
+  },
+  {
+    "id": "16",
+    "milestone": "Feinschliff",
+    "type": "Feature",
+    "labels": [
+      "datenbank"
+    ],
+    "title": "Datenbank als Excel-Datei exportieren",
+    "requirements": "R14; T06",
+    "task": "Einen Befehl zum Exportieren aller gespeicherten Modifikationen in eine Excel-Datei (.xlsx) ergänzen.",
+    "checks": [
+      "Der Export lässt sich über Visual Studio Code ausführen.",
+      "Die erzeugte Excel-Datei enthält alle Einträge und Felder einschließlich Quellen und Zeitstempeln.",
+      "Die Datei lässt sich in einem Tabellenprogramm öffnen."
+    ]
+  },
+  {
+    "id": "17",
+    "milestone": "Feinschliff",
+    "type": "Task",
+    "labels": [
+      "enhancement"
+    ],
+    "title": "Fehlgeschlagene Webabrufe überspringen und protokollieren",
+    "requirements": "UC01 Erweiterung 3a; Abschnitt 6",
+    "task": "Fehler der Google-Suche sowie ungültige oder nicht erreichbare Seiten aus der dynamischen Recherche behandeln. Ein einzelner fehlgeschlagener Seitenabruf unterbricht die übrige Recherche nicht.",
+    "checks": [
+      "Ein fehlgeschlagener Seitenabruf wird verständlich protokolliert. Weitere Google-Treffer können verarbeitet werden.",
+      "Ein Fehler der Google-Suche oder ein Lauf, bei dem kein Treffer lesbar ist, ist über Fehlermeldung und Exitcode erkennbar.",
+      "Echte leere Suchergebnisse sind von einem Suchfehler unterscheidbar.",
+      "Google-Sperren und unerwartete Änderungen des Ergebnislayouts werden als Fehler gemeldet. Bereits gespeicherte Produkte bleiben erhalten."
+    ]
+  },
+  {
+    "id": "18",
+    "milestone": "Feinschliff",
+    "type": "Task",
+    "labels": [
+      "datenbank"
+    ],
+    "title": "Manuelles Löschen von Einträgen ermöglichen",
+    "requirements": "R13",
+    "task": "Eine einfache Möglichkeit schaffen, einen Datenbankeintrag gezielt über seine ID zu löschen. Einträge dürfen nicht allein wegen ihres Alters automatisch entfernt werden.",
+    "checks": [
+      "Ein ausgewählter Eintrag kann über einen Befehl gezielt gelöscht werden.",
+      "Andere Einträge bleiben dabei unverändert.",
+      "Es gibt keine automatische Löschung nur aufgrund des Erstellungsdatums."
+    ]
+  },
+  {
+    "id": "19",
+    "milestone": "Feinschliff",
+    "type": "Task",
+    "labels": [
+      "documentation",
+      "test",
+      "llm"
+    ],
+    "title": "Abnahmetests und technische Übergabedokumentation fertigstellen",
+    "requirements": "Q02, Q04, Q05, Q06; T01–T08; Übergabe bis 22.01.2027",
+    "task": "Die vereinbarten Abnahmetests und die Nutzung des Agenten dokumentieren. Eine separate Code-Dokumentation erklärt Module, Werkzeugaufrufe und Datenfluss. Die Abnahme prüft den Modellwechsel und den Umgang mit Zugangsdaten.",
+    "checks": [
+      "Die README beschreibt Installation, Recherchethema, Google-Trefferlimit, Suchlauf, Delta-Report, Duplikatentscheidung und Excel-Export.",
+      "Eine eigenständige Code-Dokumentation erklärt alle Module in agent/, öffentliche Schnittstellen, Datenfluss und Fehlerverhalten.",
+      "Der Wechsel zwischen zwei kompatiblen lokalen Modellkonfigurationen erfolgt ohne Codeänderung.",
+      "Die Abnahmetests T01–T08 sowie die Kriterien zur dynamischen Google-Recherche sind durchgeführt und dokumentiert.",
+      "Im öffentlichen Repository befinden sich keine Passwörter oder API-Schlüssel."
+    ]
+  }
+]

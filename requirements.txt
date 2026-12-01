@@ -1,5 +1,5 @@
-requests  # HTTP requests, request to Ollama 
-beautifulsoup4  # extract text from HTML
+requests  # HTTP-Anbindung von Ollama
+playwright  # Lokale Google-Suche und Seitenansicht
 pyyaml 
 pytest 
 python-dotenv 

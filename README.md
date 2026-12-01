@@ -1,100 +1,83 @@
-# vw-automotive-ai-agent
-AI-powered agent for automated discovery, analysis, and tracking of automotive modifications and products across online sources. Includes structured data management, change detection, and weekly reporting.
+# VW-KI-Agent
 
-## Prerequisites
+Der Agent recherchiert online nach Fahrzeugmodifikationen und speichert passende
+Produktangebote mit Quell-URL in SQLite. Das lokale Modell in Ollama steuert die
+Recherche. Playwright öffnet Google und die vom Modell ausgewählten Seiten in
+einem lokalen Chromium-Browser und liest Treffer, Seitentext und Links aus.
 
-Before you start, make sure the following is installed on your machine:
-- **Python 3.14** (check with `python --version`)
-- **Git**
-- **Visual Studio Code** with the **Python** extension by Microsoft
-- **Ollama** to run the language model locally: https://ollama.com
-  After installing Ollama, download the model used by the agent:
-  ```
-  ollama pull qwen3:8b
-  ```
-  Ollama runs in the background on `http://localhost:11434`. The model and
-  address can be changed in `config.yaml`.
+## Voraussetzungen
+
+- Python 3.14 und Git
+- [Ollama](https://ollama.com) mit einem Modell, das Werkzeugaufrufe und
+  strukturierte Ausgaben unterstützt
+- Internetverbindung für die direkte Google-Suche und die ausgewählten Webseiten
+- Optional Visual Studio Code mit der Python-Erweiterung von Microsoft
 
 ## Installation
 
-1. Clone the repository and open the folder:
-   ```
+1. Repository klonen und eine virtuelle Umgebung erstellen.
+
+   ```bash
    git clone https://github.com/Ali02434/vw-automotive-ai-agent.git
    cd vw-automotive-ai-agent
-   ```
-
-2. Create a virtual environment:
-   ```
    python -m venv .venv
    ```
 
-3. Activate it:
-   - Windows (PowerShell):
-     ```
-     .venv\Scripts\Activate.ps1
-     ```
-     If you get an error that running scripts is disabled, run this once and try again:
-     ```
-     Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-     ```
-   - macOS / Linux:
-     ```
-     source .venv/bin/activate
-     ```
-   You will see `(.venv)` at the start of the terminal line when it is active.
+2. Die Umgebung unter Linux oder macOS mit `source .venv/bin/activate` aktivieren.
+   Unter Windows PowerShell lautet der Befehl `.venv\Scripts\Activate.ps1`.
 
-4. Install the dependencies:
-   ```
+3. Abhängigkeiten und Chromium installieren und das Standardmodell laden.
+
+   ```bash
    python -m pip install -r requirements.txt
+   python -m playwright install chromium
+   ollama pull qwen3:8b
    ```
 
-5. In VS Code, select the interpreter from `.venv`:
-   `Ctrl+Shift+P` → **Python: Select Interpreter** → choose the entry with `.venv`.
-   Copy `.env.example` to `.env` and enter your own email credentials.
+Für die Recherche sind weder ein Konto noch API-Schlüssel erforderlich.
+Die E-Mail-Einstellungen in `.env.example` sind für den späteren Delta-Report
+vorgesehen.
 
-## Usage
+## Suchlauf starten
 
-Make sure Ollama is running, then start a search run in one of two ways:
+Ollama muss laufen. Danach im Terminal `python main.py` ausführen. In Visual
+Studio Code zuerst den Python-Interpreter aus `.venv` auswählen und unter
+**Run and Debug** die Konfiguration **Suchlauf starten** ausführen.
 
-- **In VS Code:** open **Run and Debug**, select **Suchlauf starten** and click ▶.
-- **In the terminal** (with `.venv` active):
-  ```
-  python main.py
-  ```
+Das dauerhafte Suchthema steht als `SEARCH_TOPIC` in
+[`agent/search_topic.py`](agent/search_topic.py). Voreingestellt ist
+**Kfz-Tuning-Teile**. Der Agent verwendet diese Suchphrase bei jedem Lauf für
+Google Deutschland und verarbeitet standardmäßig die fünf obersten
+unterschiedlichen organischen Treffer-URLs. Mehrere Treffer können vom selben
+Shop stammen. Ein Treffer kann sowohl eine Produktseite als auch eine
+Übersichtsseite sein. Bei Übersichtsseiten kann das Modell relevante Links
+desselben Hosts öffnen. Die Konsole zeigt den Fortschritt und die Anzahl der
+gespeicherten oder bereits vorhandenen Angebote.
 
-All settings are stored in `config.yaml`:
-
-| Setting | Description |
+| Einstellung in `config.yaml` | Bedeutung |
 |---|---|
-| `limit` | Maximum number of search results per run |
-| `llm.model` | Ollama model used for extraction |
-| `llm.url` | Address of the Ollama server |
-| `shops` | Online shops the agent searches |
-| `areas` | Vehicle areas used for classification |
+| `search_limit` | Maximale Anzahl der Google-Einstiegstreffer, standardmäßig 5 |
+| `pages_per_result` | Maximale Anzahl der Seitenabrufe pro Einstiegstreffer inklusive Einstiegsseite, standardmäßig 3. Erlaubt sind 1 bis 5. |
+| `limit` | Maximale Anzahl übernommener Produkte pro Lauf, standardmäßig 100. |
+| `llm.model`, `llm.url` | Lokales Ollama-Modell und Serveradresse |
+| `database.path` | SQLite-Datei, standardmäßig `data/products.db`. Relative Pfade beziehen sich auf das Repository. |
+| `areas` | Vorgesehene Modifikationsbereiche für die spätere Klassifikation |
 
+Der Browser nutzt die Internetverbindung des Rechners. Ollama verarbeitet die
+Seiteninhalte lokal. Google kann automatisierte Suchanfragen durch eine
+Sperre oder ein CAPTCHA unterbrechen. In diesem Fall gibt der Agent eine
+Fehlermeldung aus.
 
-## Project structure
+## Entwicklung und Übergabe
 
-```
-vw-automotive-ai-agent/
-├── main.py            # Entry point: starts a search run
-├── config.yaml        # Settings (limit, model, shops, areas)
-├── requirements.txt   # Python dependencies
-├── agent/
-│   ├── settings.py    # Loads config.yaml
-│   ├── database.py    # SQLite database  
-│   ├── shops.py       # Fetches shop pages 
-│   ├── llm.py         # Extraction with the local LLM 
-│   └── report.py      # Delta report 
-├── data/              # Local database files (not committed)
-└── .vscode/
-    └── launch.json    # "Suchlauf starten" run configuration
-```
+- [Code- und Architekturdokumentation](docs/CODE_DOKUMENTATION.md)
+- Tests mit `python -m pytest -q`. Die Browsertests verwenden Chromium mit
+  lokalen Testseiten. Der Test des Suchlaufs simuliert die Modellantworten und
+  speichert in einer temporären SQLite-Datenbank.
+- [GitHub-Tickets](https://github.com/Ali02434/vw-automotive-ai-agent/issues)
 
 ## Team
 
-- Franco Reque Ucancial
-- Ali Sener
-- Halil Yesilöz
+Franco Reque Ucancial, Ali Sener und Halil Yesilöz
 
 Project with Companies, Leibniz Universität Hannover

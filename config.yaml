@@ -1,13 +1,13 @@
-limit: 100 #Limit the number of Search results.
+search_limit: 5       # Anzahl der obersten organischen Google-Treffer
+pages_per_result: 3   # Startseite und ggf. Unterseiten je Google-Treffer
+limit: 100            # Maximale Anzahl übernommener Produkte pro Lauf
 database:
   path: "data/products.db"
 llm:
-  model: "qwen3:8b" #the model to use for the search.
-  url: "http://localhost:11434" #the url of the model server.
-shops:
-  - "https://www.flamingo-tuning.de/"
-areas: 
-  - "Antriebsstrang" 
-  - "Interieur" 
-  - "Exterieur" 
-  - "Software & Elektronik"  
+  model: "qwen3:8b"
+  url: "http://localhost:11434"
+areas:
+  - "Antriebsstrang"
+  - "Interieur"
+  - "Exterieur"
+  - "Software & Elektronik"

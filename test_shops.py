@@ -1,50 +1,97 @@
-from unittest.mock import Mock, patch
+"""Browser-Vertragstests mit echten HTML-Seiten und simuliertem Netzwerk."""
 
-from bs4 import BeautifulSoup
+from urllib.parse import parse_qs, urlsplit
 
-from agent.shops import _is_product_page, find_products
+import pytest
 
-
-def test_finds_three_internal_products():
-    root = "https://shop.example/"
-    pages = {
-        root: '<h1>Shop</h1><span class="price">ab 200 €</span>'
-              '<a href="/vw/golf-7/sportfahrwerk">1</a><a href="/products/federn-2">2</a>'
-              '<a href="/weiter">Weiter</a><a href="https://outside.example/produkt/auspuff">Extern</a>',
-        root + "weiter": '<a href="/produkt/auspuff-3">3</a>'
-                         '<a href="/vw/golf-7/sportfahrwerk">Duplikat</a>',
-        root + "vw/golf-7/sportfahrwerk": '<h1>VW Gewindefahrwerk</h1><nav>Menü</nav>'
-              '<p>Preis 500 €</p><script type="application/ld+json">'
-              '{"@graph":[{"mainEntity":{"@type":["Thing","Product"]}}]}</script>',
-        root + "products/federn-2": '<h1>VW Tieferlegungsfedern</h1>'
-              '<script>hidden</script><p>Preis 200 €</p>'
-              '<button>In den Warenkorb</button>',
-        root + "produkt/auspuff-3": '<h1>VW Sportauspuff</h1><p>Preis 700 €</p>'
-              '<script type="application/ld+json">{"@type":"Product"}</script>',
-    }
-
-    def get(url, timeout):
-        response = Mock(text=pages[url])
-        response.raise_for_status.return_value = None
-        return response
-
-    with patch("agent.shops.requests.get", side_effect=get) as request:
-        products = find_products(root)
-
-    assert len(products) == 3
-    assert len({p["url"] for p in products}) == 3
-    assert all("Preis" in p["text"] for p in products)
-    assert all("Menü" not in p["text"] and "hidden" not in p["text"] for p in products)
-    assert all(call.args[0] in pages for call in request.call_args_list)
+from agent import shops
 
 
-def test_malformed_json_and_category_are_not_products():
-    malformed = BeautifulSoup('<h1>VW Fahrwerk</h1><script type="application/ld+json">{broken</script>',
-                              "html.parser")
-    category = BeautifulSoup('<h1>Fahrwerke</h1><div class="price">ab 200 €</div>'
-                             '<a href="/products/fahrwerk">Ansehen</a>', "html.parser")
-    malformed_with_fallback = BeautifulSoup(str(malformed) + '<p>249 €</p>'
-                                            '<button>Add to cart</button>', "html.parser")
-    assert not _is_product_page(malformed)
-    assert not _is_product_page(category)
-    assert _is_product_page(malformed_with_fallback)
+@pytest.fixture
+def browser():
+    """Öffnet Chromium und liefert die Browserwerkzeuge des normalen Suchlaufs."""
+    with shops.browser_session() as browser:
+        yield browser
+
+
+def test_google_preserves_organic_order_and_paginates(browser):
+    queries = []
+
+    def respond(route):
+        query = parse_qs(urlsplit(route.request.url).query)
+        queries.append(query)
+        if "start" not in query:
+            body = """
+                <div id=tads><a href="https://ads.example/"><h3>Anzeige</h3></a></div>
+                <div id=rso>
+                    <div data-text-ad><a href="https://ads.example/"><h3>Anzeige</h3></a></div>
+                    <a href="https://shop.example/#start"><h3>Erstes Ergebnis</h3></a>
+                    <a href="/url?q=https%3A%2F%2Fzweiter.example%2F"><h3>Zweites Ergebnis</h3></a>
+                    <a href="https://shop.example/#produkte"><h3>Duplikat</h3></a>
+                </div>
+                <a id=pnnext href="/search?q=Kfz-Tuning-Teile&start=10">Weiter</a>
+            """
+        else:
+            body = """
+                <div id=rso>
+                    <a href="https://dritter.example/"><h3>Drittes Ergebnis</h3></a>
+                    <a href="https://vierter.example/"><h3>Viertes Ergebnis</h3></a>
+                </div>
+            """
+        route.fulfill(status=200, content_type="text/html; charset=utf-8", body=body)
+
+    browser.page.route("https://www.google.de/search?*", respond)
+
+    assert browser.search_google("Kfz-Tuning-Teile", 3) == [
+        "https://shop.example/", "https://zweiter.example/", "https://dritter.example/"
+    ]
+    assert [query["q"] for query in queries] == [["Kfz-Tuning-Teile"]] * 2
+
+
+def test_google_captcha_is_reported_as_failure(browser):
+    browser.page.route("https://www.google.de/search?*", lambda route: route.fulfill(
+        status=429, content_type="text/html", body="CAPTCHA"
+    ))
+    with pytest.raises(shops.WebError, match="Google hat die automatisierte Suche blockiert"):
+        browser.search_google("Kfz-Tuning-Teile", 5)
+
+
+def test_google_empty_results_are_distinct_from_an_unrecognized_layout(browser):
+    browser.page.route("https://www.google.de/search?*", lambda route: route.fulfill(
+        content_type="text/html; charset=utf-8", body="<p>Keine Ergebnisse gefunden.</p>"
+    ))
+    assert browser.search_google("Kfz-Tuning-Teile", 5) == []
+    browser.page.route("https://www.google.de/search?*", lambda route: route.fulfill(
+        content_type="text/html", body="<p>Unknown layout</p>"
+    ))
+    with pytest.raises(shops.WebError, match="Ergebnisbereich fehlt"):
+        browser.search_google("Kfz-Tuning-Teile", 5)
+
+
+def test_browser_reads_rendered_text_and_keeps_distinct_links(browser, monkeypatch):
+    monkeypatch.setattr(shops, "_public_host", lambda host: host == "shop.example")
+    url = "https://shop.example/fahrwerke"
+    browser.page.route(url, lambda route: route.fulfill(content_type="text/html", body="""
+        <nav>Menü außerhalb des Inhalts</nav>
+        <main>
+            <h1>Gewindefahrwerke</h1>
+            <script>document.write('<p>Ab 499,90 EUR</p>')</script>
+            <a href="/angebot-1">Details</a>
+            <a href="/angebot-2">Details</a>
+            <a style="display:none" href="/versteckt">Versteckt</a>
+        </main>
+    """))
+
+    page = browser.read_page(url)
+    assert page["url"] == url
+    assert "Ab 499,90 EUR" in page["content"]
+    assert "Menü" not in page["content"]
+    assert page["links"] == [
+        ["Details", "https://shop.example/angebot-1"],
+        ["Details", "https://shop.example/angebot-2"],
+    ]
+
+
+def test_browser_rejects_nonpublic_target(browser):
+    with pytest.raises(shops.WebError, match="keine erreichbare öffentliche Webadresse"):
+        browser.read_page("http://127.0.0.1/")

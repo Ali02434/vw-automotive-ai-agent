@@ -1,7 +1,7 @@
-"""SQLite for Issue #5 (Prototype).
+"""Speichert Produktangebote dauerhaft in einer lokalen SQLite-Datenbank.
 
-Stores name, beschreibung, preis, url plus created_at / updated_at.
-Insert new row or update if the same url already exists and content changed.
+Die Quell-URL identifiziert einen Datensatz. Neue Angebote erhalten ein
+Erstellungsdatum. Bei einer Inhaltsänderung wird das Änderungsdatum gesetzt.
 """
 
 from __future__ import annotations
@@ -35,15 +35,17 @@ CREATE TABLE IF NOT EXISTS products (
 
 
 def _now_iso() -> str:
+    """Gibt den aktuellen UTC-Zeitpunkt sekundengenau im ISO-Format aus."""
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
 def _project_root() -> Path:
+    """Bestimmt das Repository als Basis für relative Datenbankpfade."""
     return Path(__file__).resolve().parent.parent
 
 
 def _normalize_preis(value: Any) -> float | None:
-    """Keep preis comparable (string \"499.0\" vs float 499.0)."""
+    """Vereinheitlicht numerische Preise für Vergleich und Speicherung."""
     if value is None or value == "":
         return None
     try:
@@ -53,6 +55,7 @@ def _normalize_preis(value: Any) -> float | None:
 
 
 def get_db_path(config: dict[str, Any] | None = None) -> Path:
+    """Löst database.path relativ zum Repository auf, sofern der Pfad relativ ist."""
     cfg = config if config is not None else loadconfig()
     relative = cfg.get("database", {}).get("path", "data/products.db")
     path = Path(relative)
@@ -62,6 +65,7 @@ def get_db_path(config: dict[str, Any] | None = None) -> Path:
 
 
 def connect(db_path: Path | None = None) -> sqlite3.Connection:
+    """Öffnet eine Verbindung mit benannten Spalten und Fremdschlüsselprüfung."""
     path = db_path or get_db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
@@ -71,7 +75,7 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
 
 
 def init_db(conn: sqlite3.Connection | None = None) -> sqlite3.Connection:
-    """Create DB file + products table if missing. Returns open connection."""
+    """Legt die Produkttabelle bei Bedarf an und gibt eine offene Verbindung zurück."""
     own = conn is None
     connection = connect() if own else conn
     assert connection is not None
@@ -86,6 +90,7 @@ def init_db(conn: sqlite3.Connection | None = None) -> sqlite3.Connection:
 
 
 def _normalize_product(data: dict[str, Any]) -> dict[str, Any]:
+    """Übernimmt die gespeicherten Felder und fordert eine Quell-URL."""
     row = {key: data.get(key) for key in PRODUCT_FIELDS}
     if not row.get("url"):
         raise ValueError("url is required")
@@ -94,14 +99,18 @@ def _normalize_product(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _content_tuple(row: dict[str, Any]) -> tuple:
-    """Compare content fields only (ignore id / timestamps / url)."""
+    """Gibt die Produktfelder zurück, die eine Inhaltsänderung auslösen."""
     return tuple(row.get(k) for k in PRODUCT_FIELDS if k != "url")
 
 
 def save_product(
     data: dict[str, Any], conn: sqlite3.Connection | None = None
 ) -> dict[str, Any]:
-    """Insert, or update when the same url already exists and content changed."""
+    """Legt ein Angebot an oder aktualisiert geänderte Felder derselben URL.
+
+    Die Methode gibt die gespeicherte Zeile einschließlich Zeitstempeln zurück.
+    Eine übergebene Verbindung bleibt für den Aufrufer offen.
+    """
     own = conn is None
     connection = init_db() if own else conn
     assert connection is not None
@@ -164,6 +173,7 @@ def save_product(
 def get_product_by_url(
     url: str, conn: sqlite3.Connection | None = None
 ) -> dict[str, Any] | None:
+    """Sucht ein Angebot anhand seiner Quell-URL."""
     own = conn is None
     connection = init_db() if own else conn
     assert connection is not None
@@ -180,6 +190,7 @@ def get_product_by_url(
 def get_product_by_id(
     product_id: int, conn: sqlite3.Connection | None = None
 ) -> dict[str, Any] | None:
+    """Sucht ein Angebot anhand seiner internen ID."""
     own = conn is None
     connection = init_db() if own else conn
     assert connection is not None
@@ -194,6 +205,7 @@ def get_product_by_id(
 
 
 def list_products(conn: sqlite3.Connection | None = None) -> list[dict[str, Any]]:
+    """Liest alle Angebote in aufsteigender ID-Reihenfolge."""
     own = conn is None
     connection = init_db() if own else conn
     assert connection is not None
