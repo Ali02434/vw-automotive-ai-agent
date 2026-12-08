@@ -2,7 +2,7 @@ limit: 100 #Limit the number of Search results.
 database:
   path: "data/products.db"
 llm:
-  model: "qwen3:8b" #the model to use for the search.
+  model: "ministral-3:3b" #the model to use for the search.
   url: "http://localhost:11434" #the url of the model server.
 shops:
   - "https://www.flamingo-tuning.de/"
