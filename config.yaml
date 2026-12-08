@@ -4,6 +4,27 @@ database:
 llm:
   model: "ministral-3:3b" #the model to use for the search.
   url: "http://localhost:11434" #the url of the model server.
+
+# Woher kommen die Shops?
+# "brave"  = Websuche über die Brave Search API (BRAVE_API_KEY in der .env)
+# "config" = feste Liste unter shops
+shop_source: "brave"
+max_shops: 2 # Obergrenze für die Anzahl der Shops pro Suchlauf
+vehicle_keywords: # nur Produkte für dieses Fahrzeug übernehmen
+  - "golf 8"
+  - "golf viii"
+  - "mk8"
+search_terms:
+  - "VW Golf 8 GTI Tuning Teile kaufen"
+  - "VW Golf 8 Zubehör Onlineshop"
+exclude_domains: # Seiten, die keine Shops sind
+  - "youtube.com"
+  - "wikipedia.org"
+  - "facebook.com"
+  - "instagram.com"
+  - "reddit.com"
+  - "motor-talk.de"
+
 shops:
   - "https://www.flamingo-tuning.de/"
 areas: 

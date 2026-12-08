@@ -10,9 +10,26 @@ from bs4 import BeautifulSoup
 
 
 MODIFICATION = re.compile(
-    r"fahrwerk|feder|auspuff|abgas|ansaug|bremse|spoiler|diffusor|"
-    r"bodykit|downpipe|stabilisator|felge|chiptuning", re.I
+    r"fahrwerk|feder|auspuff|abgas|endrohr|ansaug|ladeluft|intercooler|bremse|"
+    r"spoiler|lippe|diffusor|schweller|ansatz|bodykit|downpipe|stabilisator|"
+    r"felge|spurverbreiterung|distanzscheibe|tieferlegung|chiptuning", re.I
 )
+
+
+def _normalize(text):
+    """Kleinschreibung und - / _ als Leerzeichen, damit "Golf-8" und "golf 8" gleich sind."""
+    return re.sub(r"[-_/]+", " ", text.lower())
+
+
+def _fits_vehicle(text, vehicle_keywords):
+    """Prüft, ob einer der Fahrzeug-Begriffe im Text vorkommt. Ohne Begriffe passt alles."""
+    if not vehicle_keywords:
+        return True
+    text = _normalize(text)
+    for keyword in vehicle_keywords:
+        if _normalize(keyword) in text:
+            return True
+    return False
 
 
 def _is_product_page(soup):
@@ -45,7 +62,7 @@ def _is_product_page(soup):
     return bool(soup.find("h1") and price and cart)
 
 
-def find_products(shop_url, limit=3, max_pages=20):
+def find_products(shop_url, limit=3, max_pages=40, vehicle_keywords=None):
     """Return product URLs and visible text found by following internal links."""
     host = urlsplit(shop_url).netloc
     queue, seen, products = deque([shop_url]), set(), []
@@ -65,20 +82,36 @@ def find_products(shop_url, limit=3, max_pages=20):
         soup = BeautifulSoup(response.text, "html.parser")
         title = soup.find("h1")
         if _is_product_page(soup):
-            if title and MODIFICATION.search(title.get_text()):
+            title_text = title.get_text(" ", strip=True) if title else ""
+            # nur Modifikationen, die zum gesuchten Fahrzeug passen
+            if MODIFICATION.search(title_text) and _fits_vehicle(title_text, vehicle_keywords):
                 for tag in soup.select("script, style, nav, header, footer, noscript"):
                     tag.decompose()
                 products.append({"url": url, "text": soup.get_text(" ", strip=True)})
-            continue
+                continue
+            # Nur die Startseite trotzdem weiter durchsuchen: Manche Kategorieseiten sehen
+            # wie Produktseiten aus (Preise und Warenkorb-Buttons in der Liste), z. B. bei
+            # csr-automotive.com. Bei anderen unpassenden Produktseiten hier aufhören.
+            if url != shop_url:
+                continue
+
+        # Menü, Kopf- und Fußzeile ignorieren, damit der Agent bei der Produktliste bleibt
+        for tag in soup.select("nav, header, footer, aside"):
+            tag.decompose()
 
         links = []
         for link in soup.select("a[href]"):
             target = urldefrag(urljoin(url, link["href"])).url
             parts = urlsplit(target)
             if parts.scheme in ("http", "https") and parts.netloc == host and target not in seen:
-                links.append(target)
-        links.sort(key=lambda link: ("vw" not in urlsplit(link).path,
-                                     "/produkt/" not in urlsplit(link).path))
-        queue.extendleft(reversed(links))
+                # passt der Link zum Fahrzeug? (Adresse oder Linktext)
+                fits = _fits_vehicle(target + " " + link.get_text(" ", strip=True), vehicle_keywords)
+                links.append((target, fits))
+
+        # zuerst Links zum Fahrzeug, dann Links mit "vw" oder "/produkt/" in der Adresse
+        links.sort(key=lambda item: (not item[1],
+                                     "vw" not in urlsplit(item[0]).path,
+                                     "/produkt/" not in urlsplit(item[0]).path))
+        queue.extendleft(reversed([target for target, fits in links]))
 
     return products
