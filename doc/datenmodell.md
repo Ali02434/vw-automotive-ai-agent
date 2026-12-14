@@ -1,6 +1,6 @@
 # UML-Datenmodell für SQLite
 
-Das Zielmodell umfasst die Produktdaten aus #8 und #9, die Suchläufe und Änderungen für #12 sowie den Versandstatus für #13. Der aktuelle SQLite-Prototyp hat die Tabelle `products`. Die übrigen Tabellen gehören zum Zielmodell.
+Das Zielmodell umfasst die Produktdaten aus #8 und #9, die Suchläufe und Änderungen für #12 sowie den Versandstatus für #13. Die Tabelle `products` ist implementiert. Die übrigen Tabellen gehören zum Zielmodell für #12 und #13.
 
 ```mermaid
 classDiagram
@@ -65,6 +65,8 @@ Die Bereiche **Antriebsstrang**, **Interieur**, **Exterieur** und **Software & E
 | `updated_at` | Bei einem neuen Produkt zunächst `NULL`. Bei Änderungen an normalisierten Fachfeldern auf den Zeitpunkt der letzten tatsächlichen Änderung setzen. Bei einer unveränderten Wiederholung und bei der Migration beibehalten. |
 
 Preis und Tags werden vor dem Inhaltsvergleich kanonisch geschrieben. `699.9` und `699.90` bezeichnen denselben Preis. Ebenso bedeuten dieselben Tags in anderer Reihenfolge keine Änderung. Bestehende numerische Preise werden bei der Migration als EUR-Preise übernommen. Neue Fachfelder erhalten bei Bestandsdaten zunächst `NULL`, wenn dafür keine Angabe gespeichert war.
+
+Der Suchlauf initialisiert das Schema beim Start. `PRAGMA user_version` kennzeichnet die migrierte Produktdatenbank als Version 1. SQLite führt die Migration in einer Transaktion aus. Beim Lesen liefert die Python-Schnittstelle Einzelpreise weiterhin als Zahlen, Preisintervalle und offene Grenzen als Text und Tags als Liste. Beim Speichern bleiben Felder erhalten, die der Aufrufer auslässt. Ein ausdrücklich übergebenes `None` löscht den Feldwert.
 
 ## Suchläufe, Änderungen und Reports für #12 und #13
 

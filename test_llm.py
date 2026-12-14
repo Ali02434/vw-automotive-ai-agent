@@ -158,7 +158,11 @@ def test_main_keeps_sqlite_compatibility(monkeypatch, config, tmp_path):
     runpy.run_module("main", run_name="__main__")
 
     stored = database.get_product_by_url(SOURCE_URL)
-    assert stored["name"] == FULL_REPLY["name"]
-    assert stored["preis"] == FULL_REPLY["preis"]
+    assert {field: stored[field] for field in database.PRODUCT_FIELDS} == {
+        **FULL_REPLY,
+        "quelle": "shop.example",
+        "quellentyp": "Shop",
+        "url": SOURCE_URL,
+    }
     assert stored["created_at"]
     assert stored["updated_at"] is None

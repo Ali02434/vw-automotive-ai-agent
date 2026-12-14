@@ -18,7 +18,7 @@
 
 Ollama füllt die Fachfelder aus den ersten 4.000 Zeichen des Seitentextes aus und ordnet die Modifikation einem Bereich zu. Python ergänzt `quelle`, `quellentyp` und `url` aus dem Suchlauf. Für `legalitaet` übernimmt Python wörtlich belegte Passagen mit erkennbarem Zulassungsbezug. Ohne eine solche Passage ist der Wert `null`.
 
-Das Preisformat unterscheidet Einzelpreise, Preisintervalle und offene Grenzen, etwa `699.90`, `"120-450"`, `"ab 150"`, `"150+"` und `"120-450+ pro Sitz"`. Der bestehende SQLite-Prototyp speichert nur numerische Einzelpreise. Die Speicherung des vollständigen Ergebnisses einschließlich Preisintervallen ist Teil der Migration in #9. Das [UML-Datenmodell](datenmodell.md) beschreibt die Zielstruktur.
+Das Preisformat unterscheidet Einzelpreise, Preisintervalle und offene Grenzen, etwa `699.90`, `"120-450"`, `"ab 150"`, `"150+"` und `"120-450+ pro Sitz"`. SQLite speichert seit #9 das vollständige Ergebnis. Das [UML-Datenmodell](datenmodell.md) beschreibt die Speicherregeln.
 
 ## Beispiel einer validierten Ausgabe
 

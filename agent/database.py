@@ -1,31 +1,34 @@
-"""SQLite for Issue #5 (Prototype).
-
-Stores name, beschreibung, preis, url plus created_at / updated_at.
-Insert new row or update if the same url already exists and content changed.
-"""
+"""Store product data and migrate existing SQLite databases."""
 
 from __future__ import annotations
 
+import json
+import re
 import sqlite3
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
 from agent.settings import loadconfig
 
-PRODUCT_FIELDS = (
-    "name",
-    "beschreibung",
-    "preis",
-    "url",
-)
+_SCHEMA_VERSION = 1
+_NEW_FIELDS = ("bereich", "kategorie", "modifikation", "legalitaet", "quelle", "quellentyp", "tags")
+PRODUCT_FIELDS = ("name", "beschreibung", "preis", "url", *_NEW_FIELDS)
 
 _SCHEMA = """
-CREATE TABLE IF NOT EXISTS products (
+CREATE TABLE products (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT,
+    bereich TEXT,
+    kategorie TEXT,
+    modifikation TEXT,
     beschreibung TEXT,
-    preis REAL,
+    legalitaet TEXT,
+    preis TEXT,
+    quelle TEXT,
+    quellentyp TEXT,
+    tags TEXT,
     url TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT,
@@ -33,23 +36,72 @@ CREATE TABLE IF NOT EXISTS products (
 );
 """
 
+_AMOUNT = r"[0-9]+(?:\.[0-9]+)?"
+_PRICE_AMOUNT = re.compile(_AMOUNT)
+_PRICE_EXPRESSION = re.compile(rf"(?:{_AMOUNT}-{_AMOUNT}\+?|(?:ab |bis ){_AMOUNT}|{_AMOUNT}\+)")
+
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def _project_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-def _normalize_preis(value: Any) -> float | None:
-    """Keep preis comparable (string \"499.0\" vs float 499.0)."""
-    if value is None or value == "":
-        return None
+def _decimal_text(value: Decimal) -> str:
+    if not value.is_finite() or abs(value.adjusted()) > 400:
+        return str(value)
+    if value.is_zero():
+        return "0"
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def _normalize_preis(value: Any) -> str | None:
+    """Store equivalent EUR amounts and ranges as the same text."""
+    if isinstance(value, bool):
+        value = int(value)
+    text = "" if value is None else str(value).strip()
     try:
-        return float(value)
-    except (TypeError, ValueError):
+        return _decimal_text(Decimal(text))
+    except InvalidOperation:
+        pass
+
+    amount, separator, unit = text.partition(" pro ")
+    if separator and not unit:
         return None
+    if _PRICE_EXPRESSION.fullmatch(amount) or (unit and _PRICE_AMOUNT.fullmatch(amount)):
+        canonical = _PRICE_AMOUNT.sub(lambda match: _decimal_text(Decimal(match[0])), amount)
+        return f"{canonical}{separator}{unit}"
+    return None
+
+
+def _encode_tags(tags: list[str] | None) -> str | None:
+    if tags is None:
+        return None
+    labels = {}
+    if not isinstance(tags, list):
+        raise ValueError("tags must be a list of strings or None")
+    for tag in tags:
+        if not isinstance(tag, str) or not tag.strip():
+            raise ValueError("tags must contain non-empty strings")
+        label = tag.strip()
+        labels.setdefault(label.casefold(), label)
+    return json.dumps([labels[key] for key in sorted(labels)], ensure_ascii=False)
+
+
+def _read_product(row: sqlite3.Row) -> dict[str, Any]:
+    product = dict(row)
+    price = product["preis"]
+    if isinstance(price, str):
+        try:
+            product["preis"] = float(price)
+        except ValueError:
+            pass
+    if product.get("tags") is not None:
+        product["tags"] = json.loads(product["tags"])
+    return product
 
 
 def get_db_path(config: dict[str, Any] | None = None) -> Path:
@@ -71,13 +123,22 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
 
 
 def init_db(conn: sqlite3.Connection | None = None) -> sqlite3.Connection:
-    """Create DB file + products table if missing. Returns open connection."""
+    """Initialize or migrate the product schema and return an open connection."""
     own = conn is None
     connection = connect() if own else conn
     assert connection is not None
     try:
-        connection.execute(_SCHEMA)
-        connection.commit()
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version != _SCHEMA_VERSION:
+            with connection:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                version = connection.execute("PRAGMA user_version").fetchone()[0]
+                if version == 0:
+                    _migrate_products(connection)
+                    connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+                elif version != _SCHEMA_VERSION:
+                    raise sqlite3.DatabaseError(f"Unsupported database schema version: {version}")
         return connection
     except Exception:
         if own:
@@ -85,77 +146,78 @@ def init_db(conn: sqlite3.Connection | None = None) -> sqlite3.Connection:
         raise
 
 
+def _migrate_products(connection: sqlite3.Connection) -> None:
+    exists = connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'products'"
+    ).fetchone()
+    if not exists:
+        connection.execute(_SCHEMA)
+        return
+
+    for field in _NEW_FIELDS:
+        connection.execute(f"ALTER TABLE products ADD COLUMN {field} TEXT")
+    connection.execute("ALTER TABLE products ADD COLUMN preis_text TEXT")
+    prices = connection.execute("SELECT id, preis FROM products WHERE preis IS NOT NULL").fetchall()
+    connection.executemany(
+        "UPDATE products SET preis_text = ? WHERE id = ?",
+        ((_normalize_preis(price), product_id) for product_id, price in prices),
+    )
+    connection.execute("ALTER TABLE products DROP COLUMN preis")
+    connection.execute("ALTER TABLE products RENAME COLUMN preis_text TO preis")
+
+
 def _normalize_product(data: dict[str, Any]) -> dict[str, Any]:
-    row = {key: data.get(key) for key in PRODUCT_FIELDS}
-    if not row.get("url"):
+    row = {key: data[key] for key in PRODUCT_FIELDS if key in data}
+    url = row.get("url")
+    if not isinstance(url, str) or not url.strip():
         raise ValueError("url is required")
-    row["preis"] = _normalize_preis(row.get("preis"))
+    if "preis" in row:
+        row["preis"] = _normalize_preis(row["preis"])
+    if "tags" in row:
+        row["tags"] = _encode_tags(row["tags"])
     return row
 
 
-def _content_tuple(row: dict[str, Any]) -> tuple:
-    """Compare content fields only (ignore id / timestamps / url)."""
-    return tuple(row.get(k) for k in PRODUCT_FIELDS if k != "url")
+def _has_changed(field: str, previous: Any, value: Any) -> bool:
+    if field == "tags" and previous is not None and value is not None:
+        return previous.casefold() != value.casefold()
+    return previous != value
 
 
 def save_product(
     data: dict[str, Any], conn: sqlite3.Connection | None = None
 ) -> dict[str, Any]:
-    """Insert, or update when the same url already exists and content changed."""
+    """Insert or update supplied fields when the same URL changes."""
     own = conn is None
-    connection = init_db() if own else conn
-    assert connection is not None
+    connection = init_db(conn)
     try:
         product = _normalize_product(data)
         url = product["url"]
-
-        existing = connection.execute(
-            "SELECT * FROM products WHERE url = ?", (url,)
-        ).fetchone()
-
-        if existing is None:
-            created = _now_iso()
-            connection.execute(
-                """
-                INSERT INTO products (
-                    name, beschreibung, preis, url, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, NULL)
-                """,
-                (
-                    product["name"],
-                    product["beschreibung"],
-                    product["preis"],
-                    product["url"],
-                    created,
-                ),
-            )
-            connection.commit()
-        else:
-            existing_dict = dict(existing)
-            if _content_tuple(existing_dict) == _content_tuple(product):
-                return existing_dict
-
-            updated = _now_iso()
-            connection.execute(
-                """
-                UPDATE products SET
-                    name = ?, beschreibung = ?, preis = ?, updated_at = ?
-                WHERE url = ?
-                """,
-                (
-                    product["name"],
-                    product["beschreibung"],
-                    product["preis"],
-                    updated,
-                    url,
-                ),
-            )
-            connection.commit()
-
-        row = connection.execute(
-            "SELECT * FROM products WHERE url = ?", (url,)
-        ).fetchone()
-        return dict(row)
+        with connection:
+            if not connection.in_transaction:
+                connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute("SELECT * FROM products WHERE url = ?", (url,)).fetchone()
+            if existing is None:
+                columns = ", ".join(product)
+                placeholders = ", ".join("?" for _ in product)
+                connection.execute(
+                    f"INSERT INTO products ({columns}, created_at) VALUES ({placeholders}, ?)",
+                    (*product.values(), _now_iso()),
+                )
+            else:
+                changes = {
+                    key: value for key, value in product.items()
+                    if key != "url" and _has_changed(key, existing[key], value)
+                }
+                if not changes:
+                    return _read_product(existing)
+                assignments = ", ".join(f"{key} = ?" for key in changes)
+                connection.execute(
+                    f"UPDATE products SET {assignments}, updated_at = ? WHERE url = ?",
+                    (*changes.values(), _now_iso(), url),
+                )
+            row = connection.execute("SELECT * FROM products WHERE url = ?", (url,)).fetchone()
+            return _read_product(row)
     finally:
         if own:
             connection.close()
@@ -171,7 +233,7 @@ def get_product_by_url(
         row = connection.execute(
             "SELECT * FROM products WHERE url = ?", (url,)
         ).fetchone()
-        return dict(row) if row else None
+        return _read_product(row) if row else None
     finally:
         if own:
             connection.close()
@@ -187,7 +249,7 @@ def get_product_by_id(
         row = connection.execute(
             "SELECT * FROM products WHERE id = ?", (product_id,)
         ).fetchone()
-        return dict(row) if row else None
+        return _read_product(row) if row else None
     finally:
         if own:
             connection.close()
@@ -201,7 +263,7 @@ def list_products(conn: sqlite3.Connection | None = None) -> list[dict[str, Any]
         rows = connection.execute(
             "SELECT * FROM products ORDER BY id ASC"
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [_read_product(row) for row in rows]
     finally:
         if own:
             connection.close()
