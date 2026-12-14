@@ -10,9 +10,10 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from agent.classification import FIELDS as CLASSIFICATION_FIELDS, load_classification
 from agent.settings import loadconfig
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 3
 _NEW_FIELDS = ("bereich", "kategorie", "modifikation", "legalitaet", "quelle", "quellentyp", "tags")
 PRODUCT_FIELDS = ("name", "beschreibung", "preis", "url", *_NEW_FIELDS)
 
@@ -93,6 +94,7 @@ def _encode_tags(tags: list[str] | None) -> str | None:
 
 def _read_product(row: sqlite3.Row) -> dict[str, Any]:
     product = dict(row)
+    product.update(load_classification().labels(product))
     price = product["preis"]
     if isinstance(price, str):
         try:
@@ -123,7 +125,7 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
 
 
 def init_db(conn: sqlite3.Connection | None = None) -> sqlite3.Connection:
-    """Initialize or migrate the product schema and return an open connection."""
+    """Initialize or migrate the schema and return an open connection."""
     own = conn is None
     connection = connect() if own else conn
     assert connection is not None
@@ -134,11 +136,14 @@ def init_db(conn: sqlite3.Connection | None = None) -> sqlite3.Connection:
                 if not connection.in_transaction:
                     connection.execute("BEGIN IMMEDIATE")
                 version = connection.execute("PRAGMA user_version").fetchone()[0]
+                if not 0 <= version <= _SCHEMA_VERSION:
+                    raise sqlite3.DatabaseError(f"Unsupported database schema version: {version}")
                 if version == 0:
                     _migrate_products(connection)
+                if version < 3:
+                    _migrate_classification(connection)
+                if version < _SCHEMA_VERSION:
                     connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-                elif version != _SCHEMA_VERSION:
-                    raise sqlite3.DatabaseError(f"Unsupported database schema version: {version}")
         return connection
     except Exception:
         if own:
@@ -164,6 +169,26 @@ def _migrate_products(connection: sqlite3.Connection) -> None:
     )
     connection.execute("ALTER TABLE products DROP COLUMN preis")
     connection.execute("ALTER TABLE products RENAME COLUMN preis_text TO preis")
+
+
+def _migrate_classification(connection: sqlite3.Connection) -> None:
+    classification = load_classification()
+    rows = connection.execute(
+        """SELECT id, bereich, kategorie, modifikation FROM products
+           WHERE bereich IS NOT NULL OR kategorie IS NOT NULL OR modifikation IS NOT NULL""",
+    ).fetchall()
+    for product_id, *values in rows:
+        fields = dict(zip(CLASSIFICATION_FIELDS, values))
+        try:
+            codes = classification.normalize(fields)
+        except ValueError:
+            # Keep unrecognized legacy text until this product has a valid classification.
+            continue
+        if codes != fields:
+            connection.execute(
+                "UPDATE products SET bereich = ?, kategorie = ?, modifikation = ? WHERE id = ?",
+                (*codes.values(), product_id),
+            )
 
 
 def _normalize_product(data: dict[str, Any]) -> dict[str, Any]:
@@ -197,6 +222,10 @@ def save_product(
             if not connection.in_transaction:
                 connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute("SELECT * FROM products WHERE url = ?", (url,)).fetchone()
+            if product.keys() & CLASSIFICATION_FIELDS:
+                fields = {field: product.get(field, existing[field] if existing else None)
+                          for field in CLASSIFICATION_FIELDS}
+                product.update(load_classification().normalize(fields))
             if existing is None:
                 columns = ", ".join(product)
                 placeholders = ", ".join("?" for _ in product)

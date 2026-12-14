@@ -46,7 +46,7 @@ def test_migration_preserves_existing_rows_and_is_repeatable(legacy_connection):
     database.init_db(connection)
     database.init_db(connection)
 
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
     assert tuple(connection.execute("SELECT preis, typeof(preis) FROM products WHERE id = 7").fetchone()) == (
         "699.9", "text",
     )

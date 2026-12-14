@@ -27,8 +27,3 @@ exclude_domains: # Seiten, die keine Shops sind
 
 shops:
   - "https://www.flamingo-tuning.de/"
-areas: 
-  - "Antriebsstrang" 
-  - "Interieur" 
-  - "Exterieur" 
-  - "Software & Elektronik"  

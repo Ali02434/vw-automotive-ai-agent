@@ -70,16 +70,16 @@ All settings are stored in `config.yaml`:
 | `llm.model` | Ollama model used for extraction |
 | `llm.url` | Address of the Ollama server |
 | `shops` | Online shops the agent searches |
-| `areas` | Vehicle areas used for classification |
 
-See the [product extraction contract](doc/ticket-8-produktextraktion.md) and the [SQLite data model](doc/datenmodell.md).
+Product areas, categories, and modifications are configured in [classification.yaml](classification.yaml). See the [product extraction contract](doc/ticket-8-produktextraktion.md) and the [SQLite data model](doc/datenmodell.md).
 
 ## Project structure
 
 ```
 vw-automotive-ai-agent/
 ├── main.py            # Entry point: starts a search run
-├── config.yaml        # Settings (limit, model, shops, areas)
+├── config.yaml        # Settings (limit, model, shops)
+├── classification.yaml # Product classification options and aliases
 ├── requirements.txt   # Python dependencies
 ├── agent/
 │   ├── settings.py    # Loads config.yaml

@@ -51,7 +51,19 @@ classDiagram
 
 ## Produktdaten für #8 und #9
 
-Die Bereiche **Antriebsstrang**, **Interieur**, **Exterieur** und **Software & Elektronik** stammen aus der Konfiguration. `modifikation` darf `NULL` enthalten, wenn die Art der Änderung nicht ermittelt werden kann. Tags bleiben als Liste am Produkt.
+### Erweiterbare Auswahllisten
+
+`bereich`, `kategorie` und `modifikation` sind fachliche Enums aus [classification.yaml](../classification.yaml). Eine Kategorie gehört zu einem Bereich, eine Modifikation zu einer Kategorie. SQLite speichert für bekannte Werte die stabilen Kennungen. Report und Python-Ausgabe verwenden die lesbaren Bezeichnungen.
+
+| Ebene | Kennung | Bezeichnung |
+|---|---|---|
+| Bereich | `antriebsstrang` | Antriebsstrang |
+| Kategorie | `abgasanlage` | Abgasanlage |
+| Modifikation | `klappenauspuff` | Klappenauspuff |
+
+„Abgassystem“ ist ein Alias für `abgasanlage`. Beide Schreibweisen ergeben denselben Datenbankwert und ändern `updated_at` beim erneuten Speichern nicht. Ein unbekannter Wert kann bei der Extraktion als `null` angegeben werden. Ist die Modifikation eindeutig, ergeben sich daraus Kategorie und Bereich.
+
+Der Katalog enthält eine erweiterbare Startauswahl. Für einen neuen Wert einen Eintrag mit eindeutiger Kennung und `label` in `classification.yaml` ergänzen. Kategorien und Modifikationen erhalten zusätzlich `parent` mit der übergeordneten Kennung. Alternative Schreibweisen kommen unter `aliases`. Bestehende Kennungen bleiben bei einer Umbenennung erhalten. Neue Einträge benötigen keine SQLite-Migration und stehen beim nächsten Programmstart zur Verfügung.
 
 | Feld | Speicherregel |
 |---|---|
@@ -66,7 +78,7 @@ Die Bereiche **Antriebsstrang**, **Interieur**, **Exterieur** und **Software & E
 
 Preis und Tags werden vor dem Inhaltsvergleich kanonisch geschrieben. `699.9` und `699.90` bezeichnen denselben Preis. Ebenso bedeuten dieselben Tags in anderer Reihenfolge keine Änderung. Bestehende numerische Preise werden bei der Migration als EUR-Preise übernommen. Neue Fachfelder erhalten bei Bestandsdaten zunächst `NULL`, wenn dafür keine Angabe gespeichert war.
 
-Der Suchlauf initialisiert das Schema beim Start. `PRAGMA user_version` kennzeichnet die migrierte Produktdatenbank als Version 1. SQLite führt die Migration in einer Transaktion aus. Beim Lesen liefert die Python-Schnittstelle Einzelpreise weiterhin als Zahlen, Preisintervalle und offene Grenzen als Text und Tags als Liste. Beim Speichern bleiben Felder erhalten, die der Aufrufer auslässt. Ein ausdrücklich übergebenes `None` löscht den Feldwert.
+Der Suchlauf initialisiert das Schema beim Start. Version 1 ergänzt die Produktfelder aus #9. Version 3 überführt bekannte Bestandsklassifikationen in ihre Kennungen und erhält Zeitstempel sowie bislang nicht zuordenbare Bestandswerte. SQLite führt die Migrationen in einer Transaktion aus. Die Python-Schnittstelle liefert Einzelpreise als Zahlen, Preisintervalle und offene Grenzen als Text und Tags als Liste. Teilaktualisierungen erhalten ausgelassene Felder. Für die drei Klassifikationsfelder kann eine bekannte untergeordnete Auswahl fehlende übergeordnete Werte ergänzen.
 
 ## Suchläufe, Änderungen und Reports für #12 und #13
 

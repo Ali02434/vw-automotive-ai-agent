@@ -50,6 +50,18 @@ def test_extracts_product_fields_from_a_shop_page(monkeypatch, config):
     assert "Klappenauspuff Golf 8 GTI" in request["prompt"]
     assert set(request["format"]["required"]) == FULL_REPLY.keys()
     assert "url" not in request["format"]["properties"]
+    assert "abgasanlage" in request["format"]["properties"]["kategorie"]["enum"]
+    assert "klappenauspuff" in request["format"]["properties"]["modifikation"]["enum"]
+
+
+def test_classification_resolves_known_aliases_and_fills_ancestors(monkeypatch, config):
+    mock_model(monkeypatch, {**FULL_REPLY, "bereich": None, "kategorie": "Abgassystem", "modifikation": None})
+
+    result = llm.extract_info(SHOP_PAGE, config, source_url=SOURCE_URL)
+
+    assert result["bereich"] == "Antriebsstrang"
+    assert result["kategorie"] == "Abgasanlage"
+    assert result["modifikation"] == "Klappenauspuff"
 
 
 def test_preserves_price_ranges_and_missing_legal_information(monkeypatch, config):
@@ -70,6 +82,7 @@ def test_preserves_price_ranges_and_missing_legal_information(monkeypatch, confi
 
     assert result == {
         **reply,
+        "kategorie": "Innenbeleuchtung",
         "tags": ["Licht", "Optik"],
         "quelle": "shop.example",
         "quellentyp": "Shop",
@@ -124,6 +137,8 @@ def test_discards_copied_page_text_without_a_legal_statement(monkeypatch, config
     {key: value for key, value in FULL_REPLY.items() if key != "legalitaet"},
     {**FULL_REPLY, "url": "https://invented.example/"},
     {**FULL_REPLY, "bereich": "Unbekannter Bereich"},
+    {**FULL_REPLY, "bereich": "Interieur"},
+    {**FULL_REPLY, "modifikation": "unbekannter Umbau"},
     {**FULL_REPLY, "preis": True},
     {**FULL_REPLY, "preis": "450-120"},
     {**FULL_REPLY, "preis": "120 pro "},
