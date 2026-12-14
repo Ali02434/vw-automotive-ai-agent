@@ -1,6 +1,6 @@
 # UML-Datenmodell für SQLite
 
-Das Modell umfasst die Produktdaten aus #8 und #9 sowie die Suchläufe, Änderungsereignisse und Berichte aus #12. Der Mailversand verwendet in #13 die vorbereiteten Versandfelder.
+Das Modell umfasst die Produktdaten aus #8 und #9, die Suchläufe und Delta-Reports aus #12 sowie den Versandstatus aus #13.
 
 ## Delta-Report im Prototyp
 
@@ -8,7 +8,7 @@ Nach einem erfolgreichen Suchlauf zeigt der Report, welche Angebote neu sind ode
 
 Die [Beispiel-CSV](beispiel-delta-report.csv) zeigt ein neues Angebot für Ambientebeleuchtung und einen Klappenauspuff, dessen Preis von 699,90 € auf 749,90 € gestiegen ist. Beide Angebote sind fiktiv. Beim Import in Excel sind **UTF-8** und **Komma** als Trennzeichen zu wählen.
 
-Der Suchlauf zeigt den Report im Terminal an und speichert denselben CSV-Inhalt im Feld `delta_reports.message_body`. Die Beispieldatei macht diesen Inhalt separat vorzeigbar. Im aktuellen Prototyp stammen die Änderungsereignisse der Demo aus festen Beispielen. Die automatische Zuordnung folgt mit #10 und #11, der E-Mail-Versand mit #13.
+Der Suchlauf zeigt den Report im Terminal an und speichert denselben CSV-Inhalt im Feld `delta_reports.message_body`. Die Beispieldatei macht diesen Inhalt separat vorzeigbar. Die Änderungsereignisse der Demo stammen aus festen Beispielen. Die automatische Zuordnung folgt mit #10 und #11. Der [E-Mail-Versand](e-mail-versand.md) verwendet denselben gespeicherten Text.
 
 ```mermaid
 classDiagram
@@ -93,6 +93,6 @@ Der Suchlauf initialisiert das Schema beim Start. Version 1 ergänzt die Produkt
 1. Jeder Suchlauf hat eine eigene ID und den Status `running`, `succeeded` oder `failed`. Beim Ende erhält er `finished_at`. Alle Zeitstempel im Modell werden in UTC als ISO 8601 gespeichert.
 2. `record_product_change` nimmt bereits klassifizierte Ereignisse als `new` oder `changed` entgegen. `snapshot_json` hält dabei die übergebenen Produktdaten einschließlich Quell-URL fest. Der Aufrufer kann den Produkteintrag und das Ereignis in derselben Transaktion speichern. Bis zur Anbindung von #10 und #11 kommen diese Ereignisse in den Tests aus festen Beispielen. Bestehende Produkte bilden den Ausgangsbestand.
 3. Ein erfolgreicher Suchlauf erzeugt einen Delta-Report aus den gespeicherten, noch keinem Report zugeordneten Änderungen. Dazu zählen auch Ereignisse aus einem abgebrochenen Lauf. Pro Produkt-ID erscheint der jüngste Stand. Ein zuerst als `new` erfasstes Produkt erscheint dabei als `neu`. Ansonsten lautet der Status `geändert`. Die Zuordnung der Ereignisse, das Speichern des CSV-Texts und der erfolgreiche Laufabschluss erfolgen atomar. Ein wiederholter Abschluss derselben Lauf-ID liefert ihren gespeicherten Report. Ohne offene Ereignisse lautet der Bericht „Keine neuen oder geänderten Produkte.“
-4. Der Report startet mit `delivery_status = pending`. In #13 soll der Versand nach erfolgreicher Übergabe an SMTP `sent` und `sent_at` setzen. Der gespeicherte Text steht für einen erneuten Versand zur Verfügung.
+4. Der Report startet mit `delivery_status = pending`. Nach erfolgreicher Übergabe an SMTP setzt der Agent `sent` und `sent_at`. Bei einem SMTP-Fehler steht der Bericht mit Status `failed` für einen erneuten Versand bereit. Die [Versanddokumentation](e-mail-versand.md) beschreibt die Einrichtung und den Betrieb.
 
 Die SMTP-Zugangsdaten liegen in der lokalen Konfiguration außerhalb der Datenbank.

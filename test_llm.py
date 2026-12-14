@@ -1,11 +1,11 @@
 import json
-import runpy
 from contextlib import closing
 from unittest.mock import Mock
 
 import pytest
 
-from agent import database, llm, report, settings, shops
+import main
+from agent import database, llm, report, settings
 
 
 SOURCE_URL = "https://shop.example/golf-8/klappenauspuff?variante=2"
@@ -164,14 +164,15 @@ def test_main_keeps_sqlite_compatibility(monkeypatch, config, tmp_path):
     path = tmp_path / "products.db"
     config.update(shop_source="config", shops=["https://shop.example"])
     config["database"]["path"] = str(path)
-    monkeypatch.setattr(settings, "loadconfig", lambda: config)
+    monkeypatch.setattr(main, "loadconfig", lambda: config)
     monkeypatch.setattr(database, "loadconfig", lambda: config)
-    monkeypatch.setattr(shops, "find_products", lambda *args, **kwargs: [
+    monkeypatch.setattr(main, "find_products", lambda *args, **kwargs: [
         {"url": SOURCE_URL, "text": SHOP_PAGE},
     ])
+    monkeypatch.setattr(main, "load_mail_settings", lambda: None)
     mock_model(monkeypatch, FULL_REPLY)
 
-    runpy.run_module("main", run_name="__main__")
+    assert main.main([]) == 0
 
     stored = database.get_product_by_url(SOURCE_URL)
     assert {field: stored[field] for field in database.PRODUCT_FIELDS} == {

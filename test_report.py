@@ -1,12 +1,12 @@
 import csv
 import io
-import runpy
 import sqlite3
 from contextlib import closing
 
 import pytest
 
-from agent import database, report, settings, shops
+import main
+from agent import database, report
 
 
 @pytest.fixture
@@ -135,14 +135,15 @@ def test_interrupted_search_marks_run_failed_without_report(monkeypatch, tmp_pat
     db_path = tmp_path / "products.db"
     config = {"database": {"path": str(db_path)}, "shop_source": "config",
               "shops": ["https://test.example"], "limit": 1}
-    monkeypatch.setattr(settings, "loadconfig", lambda: config)
+    monkeypatch.setattr(main, "loadconfig", lambda: config)
 
     def interrupt(*args, **kwargs):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(shops, "find_products", interrupt)
+    monkeypatch.setattr(main, "find_products", interrupt)
+    monkeypatch.setattr(main, "send_delta_report", lambda *args: pytest.fail("Failed runs must not send mail"))
     with pytest.raises(KeyboardInterrupt):
-        runpy.run_module("main", run_name="__main__")
+        main.main([])
 
     with closing(database.connect(db_path)) as connection:
         assert connection.execute("SELECT status FROM search_runs").fetchone()[0] == "failed"

@@ -1,37 +1,65 @@
+import argparse
+import sys
 import time
 from contextlib import closing
 
-from agent.settings import loadconfig
-from agent.shops import find_products
-from agent.llm import extract_info
 from agent.database import connect, get_db_path, init_db, save_product
+from agent.llm import extract_info
+from agent.mail import MailError, load_mail_settings, send_delta_report
 from agent.report import fail_search_run, finish_search_run, start_search_run
 from agent.search import find_shops
+from agent.settings import loadconfig
+from agent.shops import find_products
 
 
-if __name__ == "__main__":
-    start = time.time()
+def _search(config, connection):
+    start = time.monotonic()
+    run_id = start_search_run(connection)
+    try:
+        shops = find_shops(config) if config["shop_source"] == "brave" else config["shops"]
+        for shop in shops:
+            for product in find_products(shop, limit=min(3, config["limit"]),
+                                         vehicle_keywords=config.get("vehicle_keywords")):
+                result = extract_info(product["text"], config, source_url=product["url"])
+                save_product(result, connection)
+                print(product["url"], result)
+        body = finish_search_run(connection, run_id)
+    except (Exception, KeyboardInterrupt):
+        fail_search_run(connection, run_id)
+        raise
+
+    print(f"Delta-Report für Suchlauf {run_id}")
+    print(body.rstrip("\r\n"))
+    print(f"Dauer: {time.monotonic() - start:.0f} Sekunden")
+    return run_id
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Produktsuche und Versand des Delta-Reports")
+    parser.add_argument("--send-report", type=int, metavar="SUCHLAUF_ID",
+                        help="einen vorhandenen Delta-Report ohne neue Suche versenden")
+    args = parser.parse_args(argv)
     config = loadconfig()
 
     with closing(connect(get_db_path(config))) as connection:
         init_db(connection)
-        run_id = start_search_run(connection)
+        run_id = args.send_report if args.send_report is not None else _search(config, connection)
         try:
-            if config["shop_source"] == "brave":
-                shops = find_shops(config)
-            else:
-                shops = config["shops"]
+            mail_settings = load_mail_settings()
+            if mail_settings is None:
+                if args.send_report is not None:
+                    raise MailError("EMAIL_RECEIVERS ist leer. Der Mailversand ist deaktiviert.")
+                return 0
+            sent = send_delta_report(connection, run_id, mail_settings)
+        except MailError as exc:
+            print(f"E-Mail für Suchlauf {run_id} fehlgeschlagen. {exc}", file=sys.stderr)
+            print(f"Erneuter Versand: python main.py --send-report {run_id}", file=sys.stderr)
+            return 1
 
-            for shop in shops:
-                for product in find_products(shop, limit=min(3, config["limit"]),
-                                             vehicle_keywords=config.get("vehicle_keywords")):
-                    result = extract_info(product["text"], config, source_url=product["url"])
-                    save_product(result, connection)
-                    print(product["url"], result)
-            report_body = finish_search_run(connection, run_id)
-        except (Exception, KeyboardInterrupt):
-            fail_search_run(connection, run_id)
-            raise
+        status = "an SMTP übergeben" if sent else "bereits an SMTP übergeben"
+        print(f"E-Mail für Suchlauf {run_id} {status}.")
+        return 0
 
-    print(report_body.rstrip("\r\n"))
-    print(f"Dauer: {time.time() - start:.0f} Sekunden")
+
+if __name__ == "__main__":
+    raise SystemExit(main())
