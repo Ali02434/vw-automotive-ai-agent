@@ -72,6 +72,7 @@ All settings are stored in `config.yaml`:
 | `shops` | Online shops the agent searches |
 | `areas` | Vehicle areas used for classification |
 
+See the [product extraction contract](doc/ticket-8-produktextraktion.md) and the [SQLite data model](doc/datenmodell.md).
 
 ## Project structure
 

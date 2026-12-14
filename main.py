@@ -19,8 +19,8 @@ if __name__ == "__main__":
     for shop in shops:
         for product in find_products(shop, limit=min(3, config["limit"]),
                                      vehicle_keywords=config.get("vehicle_keywords")):
-            result = extract_info(product["text"], config)
-            save_product({**result, "url": product["url"]})
+            result = extract_info(product["text"], config, source_url=product["url"])
+            save_product(result)
             print(product["url"], result)
 
     print(f"Dauer: {time.time() - start:.0f} Sekunden")
