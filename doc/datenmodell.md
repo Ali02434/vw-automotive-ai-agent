@@ -1,6 +1,14 @@
 # UML-Datenmodell für SQLite
 
-Das Zielmodell umfasst die Produktdaten aus #8 und #9, die Suchläufe und Änderungen für #12 sowie den Versandstatus für #13. Die Tabelle `products` ist implementiert. Die übrigen Tabellen gehören zum Zielmodell für #12 und #13.
+Das Modell umfasst die Produktdaten aus #8 und #9 sowie die Suchläufe, Änderungsereignisse und Berichte aus #12. Der Mailversand verwendet in #13 die vorbereiteten Versandfelder.
+
+## Delta-Report im Prototyp
+
+Nach einem erfolgreichen Suchlauf zeigt der Report, welche Angebote neu sind oder sich geändert haben. Jede Zeile enthält den Status `neu` oder `geändert`, die aktuellen Produktdaten und den Link zum Angebot. Fehlende Angaben bleiben leer. Gibt es keine Änderungen, erscheint „Keine neuen oder geänderten Produkte.“
+
+Die [Beispiel-CSV](beispiel-delta-report.csv) zeigt ein neues Angebot für Ambientebeleuchtung und einen Klappenauspuff, dessen Preis von 699,90 € auf 749,90 € gestiegen ist. Beide Angebote sind fiktiv. Beim Import in Excel sind **UTF-8** und **Komma** als Trennzeichen zu wählen.
+
+Der Suchlauf zeigt den Report im Terminal an und speichert denselben CSV-Inhalt im Feld `delta_reports.message_body`. Die Beispieldatei macht diesen Inhalt separat vorzeigbar. Im aktuellen Prototyp stammen die Änderungsereignisse der Demo aus festen Beispielen. Die automatische Zuordnung folgt mit #10 und #11, der E-Mail-Versand mit #13.
 
 ```mermaid
 classDiagram
@@ -78,13 +86,13 @@ Der Katalog enthält eine erweiterbare Startauswahl. Für einen neuen Wert einen
 
 Preis und Tags werden vor dem Inhaltsvergleich kanonisch geschrieben. `699.9` und `699.90` bezeichnen denselben Preis. Ebenso bedeuten dieselben Tags in anderer Reihenfolge keine Änderung. Bestehende numerische Preise werden bei der Migration als EUR-Preise übernommen. Neue Fachfelder erhalten bei Bestandsdaten zunächst `NULL`, wenn dafür keine Angabe gespeichert war.
 
-Der Suchlauf initialisiert das Schema beim Start. Version 1 ergänzt die Produktfelder aus #9. Version 3 überführt bekannte Bestandsklassifikationen in ihre Kennungen und erhält Zeitstempel sowie bislang nicht zuordenbare Bestandswerte. SQLite führt die Migrationen in einer Transaktion aus. Die Python-Schnittstelle liefert Einzelpreise als Zahlen, Preisintervalle und offene Grenzen als Text und Tags als Liste. Teilaktualisierungen erhalten ausgelassene Felder. Für die drei Klassifikationsfelder kann eine bekannte untergeordnete Auswahl fehlende übergeordnete Werte ergänzen.
+Der Suchlauf initialisiert das Schema beim Start. Version 1 ergänzt die Produktfelder aus #9. Version 3 überführt bekannte Bestandsklassifikationen in ihre Kennungen und erhält Zeitstempel sowie bislang nicht zuordenbare Bestandswerte. Version 4 ergänzt die Delta-Reports aus #12. SQLite führt die Migrationen in einer Transaktion aus. Die Python-Schnittstelle liefert Einzelpreise als Zahlen, Preisintervalle und offene Grenzen als Text und Tags als Liste. Teilaktualisierungen erhalten ausgelassene Felder. Für die drei Klassifikationsfelder kann eine bekannte untergeordnete Auswahl fehlende übergeordnete Werte ergänzen.
 
 ## Suchläufe, Änderungen und Reports für #12 und #13
 
 1. Jeder Suchlauf hat eine eigene ID und den Status `running`, `succeeded` oder `failed`. Beim Ende erhält er `finished_at`. Alle Zeitstempel im Modell werden in UTC als ISO 8601 gespeichert.
-2. Ein neues oder inhaltlich geändertes Produkt erzeugt in derselben SQLite-Transaktion einen Eintrag in `product_changes`. `change_type` ist `new` oder `changed`. `snapshot_json` hält die Produktdaten einschließlich Quell-URL zum Zeitpunkt der Änderung fest. Eine unveränderte Wiederholung erzeugt keinen Eintrag. `created_at` und `updated_at` am Produkt behalten ihre eigene Bedeutung.
-3. Ein erfolgreicher Suchlauf erzeugt einen Delta-Report aus offenen Änderungen, einschließlich bereits gespeicherter Änderungen aus abgebrochenen Läufen. Pro Produkt erscheint der jüngste Stand. War das Produkt unter den offenen Änderungen bereits neu, bleibt es im Report als `neu` gekennzeichnet. Die Zuordnung der Änderungen über `report_id` und das Speichern von `message_body` erfolgen in derselben Transaktion. Ohne offene Änderungen enthält der Report die Leermeldung. Suchläufe werden in Serie verarbeitet, damit die offenen Änderungen eindeutig zugeordnet werden.
-4. Der Report startet mit `delivery_status = pending`. Nach erfolgreicher Übergabe an SMTP setzt der Versand `sent` und `sent_at`. Bei einem Versandfehler wird der Status `failed` gesetzt. Der bereits gespeicherte Text kann erneut versendet werden. Ein Abbruch zwischen der SMTP-Annahme und der lokalen Statusaktualisierung lässt den Zustellstatus offen.
+2. `record_product_change` nimmt bereits klassifizierte Ereignisse als `new` oder `changed` entgegen. `snapshot_json` hält dabei die übergebenen Produktdaten einschließlich Quell-URL fest. Der Aufrufer kann den Produkteintrag und das Ereignis in derselben Transaktion speichern. Bis zur Anbindung von #10 und #11 kommen diese Ereignisse in den Tests aus festen Beispielen. Bestehende Produkte bilden den Ausgangsbestand.
+3. Ein erfolgreicher Suchlauf erzeugt einen Delta-Report aus den gespeicherten, noch keinem Report zugeordneten Änderungen. Dazu zählen auch Ereignisse aus einem abgebrochenen Lauf. Pro Produkt-ID erscheint der jüngste Stand. Ein zuerst als `new` erfasstes Produkt erscheint dabei als `neu`. Ansonsten lautet der Status `geändert`. Die Zuordnung der Ereignisse, das Speichern des CSV-Texts und der erfolgreiche Laufabschluss erfolgen atomar. Ein wiederholter Abschluss derselben Lauf-ID liefert ihren gespeicherten Report. Ohne offene Ereignisse lautet der Bericht „Keine neuen oder geänderten Produkte.“
+4. Der Report startet mit `delivery_status = pending`. In #13 soll der Versand nach erfolgreicher Übergabe an SMTP `sent` und `sent_at` setzen. Der gespeicherte Text steht für einen erneuten Versand zur Verfügung.
 
 Die SMTP-Zugangsdaten liegen in der lokalen Konfiguration außerhalb der Datenbank.

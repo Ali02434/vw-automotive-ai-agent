@@ -62,7 +62,7 @@ def test_migration_normalizes_known_values_and_preserves_unmapped_legacy_data(tm
 
         database.init_db(conn)
 
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
         assert tuple(conn.execute(
             "SELECT kategorie, modifikation, created_at, updated_at FROM products WHERE id = 7"
         ).fetchone()) == ("abgasanlage", "klappenauspuff", "2026-10-01", "2026-10-02")

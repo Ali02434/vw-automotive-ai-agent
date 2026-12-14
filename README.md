@@ -71,7 +71,7 @@ All settings are stored in `config.yaml`:
 | `llm.url` | Address of the Ollama server |
 | `shops` | Online shops the agent searches |
 
-Product areas, categories, and modifications are configured in [classification.yaml](classification.yaml). See the [product extraction contract](doc/ticket-8-produktextraktion.md) and the [SQLite data model](doc/datenmodell.md).
+Product areas, categories, and modifications are configured in [classification.yaml](classification.yaml). See the [product extraction contract](doc/ticket-8-produktextraktion.md), [SQLite data model](doc/datenmodell.md), and [example delta report](doc/beispiel-delta-report.csv).
 
 ## Project structure
 

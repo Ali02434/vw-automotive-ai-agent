@@ -46,7 +46,7 @@ def test_migration_preserves_existing_rows_and_is_repeatable(legacy_connection):
     database.init_db(connection)
     database.init_db(connection)
 
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
     assert tuple(connection.execute("SELECT preis, typeof(preis) FROM products WHERE id = 7").fetchone()) == (
         "699.9", "text",
     )
@@ -83,7 +83,7 @@ def test_migration_rolls_back_schema_and_data_on_failure(legacy_connection, monk
 def test_timestamps_change_only_for_changed_content(tmp_path, monkeypatch):
     with closing(database.connect(tmp_path / "products.db")) as connection:
         times = iter((CREATED, CHANGED))
-        monkeypatch.setattr(database, "_now_iso", lambda: next(times))
+        monkeypatch.setattr(database, "utc_now", lambda: next(times))
         first = database.save_product({
             "url": URL, "preis": "120.00-450.0+ pro Satz", "tags": ["Sound", "Ästhetik"],
             "quellentyp": "Shop",

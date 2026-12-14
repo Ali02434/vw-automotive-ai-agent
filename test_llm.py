@@ -1,10 +1,11 @@
 import json
 import runpy
+from contextlib import closing
 from unittest.mock import Mock
 
 import pytest
 
-from agent import database, llm, settings, shops
+from agent import database, llm, report, settings, shops
 
 
 SOURCE_URL = "https://shop.example/golf-8/klappenauspuff?variante=2"
@@ -181,3 +182,6 @@ def test_main_keeps_sqlite_compatibility(monkeypatch, config, tmp_path):
     }
     assert stored["created_at"]
     assert stored["updated_at"] is None
+    with closing(database.connect(path)) as connection:
+        assert connection.execute("SELECT status FROM search_runs").fetchone()[0] == "succeeded"
+        assert connection.execute("SELECT message_body FROM delta_reports").fetchone()[0] == report.EMPTY_REPORT
