@@ -1,0 +1,8 @@
+Guten Tag,
+
+hier ist der Delta-Report für Suchlauf $run_id.
+
+$report
+
+Viele Grüße
+VW KI-Agent

@@ -1,0 +1,36 @@
+bereich:
+  antriebsstrang: {label: Antriebsstrang}
+  interieur: {label: Interieur, aliases: [Innenraum]}
+  exterieur: {label: Exterieur, aliases: [Außenbereich]}
+  software_elektronik: {label: Software & Elektronik, aliases: [Software und Elektronik]}
+
+kategorie:
+  abgasanlage: {label: Abgasanlage, parent: antriebsstrang, aliases: [Abgassystem, Auspuffanlage]}
+  fahrwerk: {label: Fahrwerk, parent: antriebsstrang}
+  bremse: {label: Bremse, parent: antriebsstrang, aliases: [Bremsanlage, Bremssystem]}
+  ansaugung: {label: Ansaugung, parent: antriebsstrang, aliases: [Ansaugsystem]}
+  interieur_beleuchtung: {label: Innenbeleuchtung, parent: interieur, aliases: [Beleuchtung]}
+  sitze: {label: Sitze, parent: interieur}
+  karosserie: {label: Karosserie, parent: exterieur}
+  felgen: {label: Felgen, parent: exterieur}
+  aussenbeleuchtung: {label: Außenbeleuchtung, parent: exterieur}
+  diagnose: {label: Diagnose, parent: software_elektronik}
+  motorsteuerung: {label: Motorsteuerung, parent: software_elektronik}
+  infotainment: {label: Infotainment, parent: software_elektronik}
+
+modifikation:
+  klappenauspuff: {label: Klappenauspuff, parent: abgasanlage, aliases: [Klappenabgasanlage]}
+  sportauspuff: {label: Sportauspuff, parent: abgasanlage}
+  gewindefahrwerk: {label: Gewindefahrwerk, parent: fahrwerk}
+  tieferlegungsfedern: {label: Tieferlegungsfedern, parent: fahrwerk}
+  sportbremsen: {label: Sportbremsen, parent: bremse}
+  sportluftfilter: {label: Sportluftfilter, parent: ansaugung}
+  ambientebeleuchtung: {label: Ambientebeleuchtung, parent: interieur_beleuchtung, aliases: [LED-Nachrüstung]}
+  sportsitze: {label: Sportsitze, parent: sitze}
+  heckdiffusor: {label: Heckdiffusor, parent: karosserie, aliases: [Diffusor]}
+  frontspoiler: {label: Frontspoiler, parent: karosserie}
+  leichtmetallfelgen: {label: Leichtmetallfelgen, parent: felgen}
+  led_scheinwerfer: {label: LED-Scheinwerfer, parent: aussenbeleuchtung}
+  diagnosemodul: {label: Diagnosemodul, parent: diagnose}
+  chiptuning: {label: Chiptuning, parent: motorsteuerung}
+  radio_nachruestung: {label: Radio-Nachrüstung, parent: infotainment}

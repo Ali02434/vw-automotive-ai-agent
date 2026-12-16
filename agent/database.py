@@ -5,14 +5,16 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from agent.classification import FIELDS as CLASSIFICATION_FIELDS, load_classification
 from agent.settings import loadconfig
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 4
 _NEW_FIELDS = ("bereich", "kategorie", "modifikation", "legalitaet", "quelle", "quellentyp", "tags")
 PRODUCT_FIELDS = ("name", "beschreibung", "preis", "url", *_NEW_FIELDS)
 
@@ -36,12 +38,40 @@ CREATE TABLE products (
 );
 """
 
+_REPORT_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS search_runs (
+        id INTEGER PRIMARY KEY,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        status TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed'))
+    )""",
+    """CREATE TABLE IF NOT EXISTS delta_reports (
+        id INTEGER PRIMARY KEY,
+        run_id INTEGER NOT NULL UNIQUE REFERENCES search_runs(id),
+        created_at TEXT NOT NULL,
+        message_body TEXT NOT NULL,
+        delivery_status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (delivery_status IN ('pending', 'sent', 'failed')),
+        sent_at TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS product_changes (
+        id INTEGER PRIMARY KEY,
+        product_id INTEGER NOT NULL REFERENCES products(id),
+        run_id INTEGER NOT NULL REFERENCES search_runs(id),
+        report_id INTEGER REFERENCES delta_reports(id),
+        change_type TEXT NOT NULL CHECK (change_type IN ('new', 'changed')),
+        occurred_at TEXT NOT NULL,
+        snapshot_json TEXT NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS product_changes_pending ON product_changes(id) WHERE report_id IS NULL",
+)
+
 _AMOUNT = r"[0-9]+(?:\.[0-9]+)?"
 _PRICE_AMOUNT = re.compile(_AMOUNT)
 _PRICE_EXPRESSION = re.compile(rf"(?:{_AMOUNT}-{_AMOUNT}\+?|(?:ab |bis ){_AMOUNT}|{_AMOUNT}\+)")
 
 
-def _now_iso() -> str:
+def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
@@ -93,6 +123,7 @@ def _encode_tags(tags: list[str] | None) -> str | None:
 
 def _read_product(row: sqlite3.Row) -> dict[str, Any]:
     product = dict(row)
+    product.update(load_classification().labels(product))
     price = product["preis"]
     if isinstance(price, str):
         try:
@@ -123,7 +154,7 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
 
 
 def init_db(conn: sqlite3.Connection | None = None) -> sqlite3.Connection:
-    """Initialize or migrate the product schema and return an open connection."""
+    """Initialize or migrate the schema and return an open connection."""
     own = conn is None
     connection = connect() if own else conn
     assert connection is not None
@@ -134,11 +165,17 @@ def init_db(conn: sqlite3.Connection | None = None) -> sqlite3.Connection:
                 if not connection.in_transaction:
                     connection.execute("BEGIN IMMEDIATE")
                 version = connection.execute("PRAGMA user_version").fetchone()[0]
+                if not 0 <= version <= _SCHEMA_VERSION:
+                    raise sqlite3.DatabaseError(f"Unsupported database schema version: {version}")
                 if version == 0:
                     _migrate_products(connection)
+                if version < 3:
+                    _migrate_classification(connection)
+                if version < 4:
+                    for statement in _REPORT_SCHEMA:
+                        connection.execute(statement)
+                if version < _SCHEMA_VERSION:
                     connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-                elif version != _SCHEMA_VERSION:
-                    raise sqlite3.DatabaseError(f"Unsupported database schema version: {version}")
         return connection
     except Exception:
         if own:
@@ -166,6 +203,26 @@ def _migrate_products(connection: sqlite3.Connection) -> None:
     connection.execute("ALTER TABLE products RENAME COLUMN preis_text TO preis")
 
 
+def _migrate_classification(connection: sqlite3.Connection) -> None:
+    classification = load_classification()
+    rows = connection.execute(
+        """SELECT id, bereich, kategorie, modifikation FROM products
+           WHERE bereich IS NOT NULL OR kategorie IS NOT NULL OR modifikation IS NOT NULL""",
+    ).fetchall()
+    for product_id, *values in rows:
+        fields = dict(zip(CLASSIFICATION_FIELDS, values))
+        try:
+            codes = classification.normalize(fields)
+        except ValueError:
+            # Keep unrecognized legacy text until this product has a valid classification.
+            continue
+        if codes != fields:
+            connection.execute(
+                "UPDATE products SET bereich = ?, kategorie = ?, modifikation = ? WHERE id = ?",
+                (*codes.values(), product_id),
+            )
+
+
 def _normalize_product(data: dict[str, Any]) -> dict[str, Any]:
     row = {key: data[key] for key in PRODUCT_FIELDS if key in data}
     url = row.get("url")
@@ -187,22 +244,27 @@ def _has_changed(field: str, previous: Any, value: Any) -> bool:
 def save_product(
     data: dict[str, Any], conn: sqlite3.Connection | None = None
 ) -> dict[str, Any]:
-    """Insert or update supplied fields when the same URL changes."""
+    """Insert or update supplied fields, joining a caller's active transaction."""
     own = conn is None
     connection = init_db(conn)
     try:
         product = _normalize_product(data)
         url = product["url"]
-        with connection:
+        transaction = nullcontext() if connection.in_transaction else connection
+        with transaction:
             if not connection.in_transaction:
                 connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute("SELECT * FROM products WHERE url = ?", (url,)).fetchone()
+            if product.keys() & CLASSIFICATION_FIELDS:
+                fields = {field: product.get(field, existing[field] if existing else None)
+                          for field in CLASSIFICATION_FIELDS}
+                product.update(load_classification().normalize(fields))
             if existing is None:
                 columns = ", ".join(product)
                 placeholders = ", ".join("?" for _ in product)
                 connection.execute(
                     f"INSERT INTO products ({columns}, created_at) VALUES ({placeholders}, ?)",
-                    (*product.values(), _now_iso()),
+                    (*product.values(), utc_now()),
                 )
             else:
                 changes = {
@@ -214,7 +276,7 @@ def save_product(
                 assignments = ", ".join(f"{key} = ?" for key in changes)
                 connection.execute(
                     f"UPDATE products SET {assignments}, updated_at = ? WHERE url = ?",
-                    (*changes.values(), _now_iso(), url),
+                    (*changes.values(), utc_now(), url),
                 )
             row = connection.execute("SELECT * FROM products WHERE url = ?", (url,)).fetchone()
             return _read_product(row)

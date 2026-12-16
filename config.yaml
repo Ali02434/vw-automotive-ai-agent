@@ -33,10 +33,5 @@ search_areas:
   - "Interieur" 
   - "Exterieur" 
   - "Software & Elektronik"  
-areas:
-  - "Antriebsstrang"
-  - "Interieur"
-  - "Exterieur"
-  - "Software & Elektronik"
 min_price: 0
 max_price: null

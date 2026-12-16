@@ -4,9 +4,9 @@
 
 | Fachfeld | Schlüssel | Ausgabe |
 |---|---|---|
-| Bereich | `bereich` | Einer der Bereiche aus `config.yaml` oder `null` |
-| Kategorie | `kategorie` | Text oder `null` |
-| Modifikation | `modifikation` | Art der Änderung als Text oder `null` |
+| Bereich | `bereich` | Bezeichnung aus `classification.yaml` oder `null` |
+| Kategorie | `kategorie` | Bezeichnung einer Kategorie im gewählten Bereich oder `null` |
+| Modifikation | `modifikation` | Bezeichnung einer Modifikation in der gewählten Kategorie oder `null` |
 | Beschreibung | `beschreibung` | Text oder `null` |
 | Legalität | `legalitaet` | Ausdrückliche Angabe der Seite als Text oder `null` |
 | Preis | `preis` | Einzelpreis in EUR als Zahl, Preisintervall oder offene Preisgrenze als Text, sonst `null` |
@@ -16,7 +16,7 @@
 | Separater Link zur Quelle | `url` | Die vom Suchlauf übergebene HTTP(S)-URL |
 | Bestehender Produktname | `name` | Konkreter Angebotsname als Text oder `null` |
 
-Ollama füllt die Fachfelder aus den ersten 4.000 Zeichen des Seitentextes aus und ordnet die Modifikation einem Bereich zu. Python ergänzt `quelle`, `quellentyp` und `url` aus dem Suchlauf. Für `legalitaet` übernimmt Python wörtlich belegte Passagen mit erkennbarem Zulassungsbezug. Ohne eine solche Passage ist der Wert `null`.
+Ollama füllt die Fachfelder aus den ersten 4.000 Zeichen des Seitentextes aus. Für die drei Klassifikationsfelder erhält das Modell Auswahllisten mit Kennungen. Python prüft, ob die gewählten Werte zusammenpassen, und gibt die lesbaren Bezeichnungen zurück. Nennt der Produktname eine eindeutige Modifikation aus der gewählten Kategorie, kann Python damit einen fehlenden Wert ergänzen. `quelle`, `quellentyp` und `url` kommen aus dem Suchlauf. Für `legalitaet` übernimmt Python wörtlich belegte Passagen mit erkennbarem Zulassungsbezug. Ohne eine solche Passage ist der Wert `null`.
 
 Das Preisformat unterscheidet Einzelpreise, Preisintervalle und offene Grenzen, etwa `699.90`, `"120-450"`, `"ab 150"`, `"150+"` und `"120-450+ pro Sitz"`. SQLite speichert seit #9 das vollständige Ergebnis. Das [UML-Datenmodell](datenmodell.md) beschreibt die Speicherregeln.
 

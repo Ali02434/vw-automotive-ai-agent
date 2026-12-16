@@ -1,10 +1,11 @@
 import json
-import runpy
+from contextlib import closing
 from unittest.mock import Mock
 
 import pytest
 
-from agent import database, llm, settings, shops
+import main
+from agent import database, llm, report, settings
 
 
 SOURCE_URL = "https://shop.example/golf-8/klappenauspuff?variante=2"
@@ -50,6 +51,18 @@ def test_extracts_product_fields_from_a_shop_page(monkeypatch, config):
     assert "Klappenauspuff Golf 8 GTI" in request["prompt"]
     assert set(request["format"]["required"]) == FULL_REPLY.keys()
     assert "url" not in request["format"]["properties"]
+    assert "abgasanlage" in request["format"]["properties"]["kategorie"]["enum"]
+    assert "klappenauspuff" in request["format"]["properties"]["modifikation"]["enum"]
+
+
+def test_classification_resolves_known_aliases_and_fills_ancestors(monkeypatch, config):
+    mock_model(monkeypatch, {**FULL_REPLY, "bereich": None, "kategorie": "Abgassystem", "modifikation": None})
+
+    result = llm.extract_info(SHOP_PAGE, config, source_url=SOURCE_URL)
+
+    assert result["bereich"] == "Antriebsstrang"
+    assert result["kategorie"] == "Abgasanlage"
+    assert result["modifikation"] == "Klappenauspuff"
 
 
 def test_preserves_price_ranges_and_missing_legal_information(monkeypatch, config):
@@ -70,6 +83,7 @@ def test_preserves_price_ranges_and_missing_legal_information(monkeypatch, confi
 
     assert result == {
         **reply,
+        "kategorie": "Innenbeleuchtung",
         "tags": ["Licht", "Optik"],
         "quelle": "shop.example",
         "quellentyp": "Shop",
@@ -124,6 +138,8 @@ def test_discards_copied_page_text_without_a_legal_statement(monkeypatch, config
     {key: value for key, value in FULL_REPLY.items() if key != "legalitaet"},
     {**FULL_REPLY, "url": "https://invented.example/"},
     {**FULL_REPLY, "bereich": "Unbekannter Bereich"},
+    {**FULL_REPLY, "bereich": "Interieur"},
+    {**FULL_REPLY, "modifikation": "unbekannter Umbau"},
     {**FULL_REPLY, "preis": True},
     {**FULL_REPLY, "preis": "450-120"},
     {**FULL_REPLY, "preis": "120 pro "},
@@ -148,14 +164,15 @@ def test_main_keeps_sqlite_compatibility(monkeypatch, config, tmp_path):
     path = tmp_path / "products.db"
     config.update(shop_source="config", shops=["https://shop.example"])
     config["database"]["path"] = str(path)
-    monkeypatch.setattr(settings, "loadconfig", lambda: config)
+    monkeypatch.setattr(main, "loadconfig", lambda: config)
     monkeypatch.setattr(database, "loadconfig", lambda: config)
-    monkeypatch.setattr(shops, "find_products", lambda *args, **kwargs: [
+    monkeypatch.setattr(main, "find_products", lambda *args, **kwargs: [
         {"url": SOURCE_URL, "text": SHOP_PAGE},
     ])
+    monkeypatch.setattr(main, "load_mail_settings", lambda: None)
     mock_model(monkeypatch, FULL_REPLY)
 
-    runpy.run_module("main", run_name="__main__")
+    assert main.main([]) == 0
 
     stored = database.get_product_by_url(SOURCE_URL)
     assert {field: stored[field] for field in database.PRODUCT_FIELDS} == {
@@ -166,3 +183,6 @@ def test_main_keeps_sqlite_compatibility(monkeypatch, config, tmp_path):
     }
     assert stored["created_at"]
     assert stored["updated_at"] is None
+    with closing(database.connect(path)) as connection:
+        assert connection.execute("SELECT status FROM search_runs").fetchone()[0] == "succeeded"
+        assert connection.execute("SELECT message_body FROM delta_reports").fetchone()[0] == report.EMPTY_REPORT
