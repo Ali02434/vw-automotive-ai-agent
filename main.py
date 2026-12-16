@@ -2,18 +2,19 @@ import argparse
 import sys
 import time
 from contextlib import closing
-
-from agent.database import connect, get_db_path, init_db, save_product
 from agent.llm import extract_info
 from agent.mail import MailError, load_mail_settings, send_delta_report
-from agent.report import fail_search_run, finish_search_run, start_search_run
 from agent.search import find_shops
 from agent.settings import loadconfig
 from agent.shops import find_products
+from agent.database import connect, get_db_path, init_db, save_product, get_product_by_url
+from agent.report import fail_search_run, finish_search_run, start_search_run, record_product_change
 
 
 def passt_zum_filter(result, config):
-    if result["bereich"] is not None and result["bereich"] not in config["search_areas"]:
+    bereiche = config.get("search_areas")
+
+    if bereiche and result["bereich"] is not None and result["bereich"] not in bereiche:
         return False
 
     preis = result["preis"]
@@ -24,7 +25,32 @@ def passt_zum_filter(result, config):
             return False
     return True
 
+def ist_duplikat(result, connection):
+    """Gibt es schon ein Produkt mit gleichem Namen aus demselben Shop unter einer anderen URL?"""
+    zeile = connection.execute(
+        "SELECT url FROM products WHERE name = ? AND quelle = ? AND url != ?",
+        (result.get("name"), result.get("quelle"), result["url"]),
+    ).fetchone()
+    return zeile is not None
 
+def speichere_produkt(result, connection, run_id):
+    """Speichert ein Produkt und merkt es für den Delta-Report vor, wenn es neu oder geändert ist"""
+    vorher = get_product_by_url( result["url"], connection)
+    if vorher is None and ist_duplikat(result, connection):
+        return "duplikat"
+    produkt = save_product(result, connection)
+    if vorher is None:
+        status = "new"
+    elif produkt["preis"] != vorher["preis"]:
+        status = "changed"
+    else: 
+        return None
+    with connection:
+        record_product_change(connection, run_id, produkt, status)
+    return status
+
+
+    
 def _search(config, connection):
     start = time.monotonic()
     run_id = start_search_run(connection)
@@ -34,15 +60,15 @@ def _search(config, connection):
         for shop in shops:
             if gespeichert >= config["limit"]:
                 break
-            for product in find_products(shop, limit=config["products_per_shop"],
+            for product in find_products(shop, limit=config.get("products_per_shop",3),
                                          vehicle_keywords=config.get("vehicle_keywords")):
                 result = extract_info(product["text"], config, source_url=product["url"])
                 if not passt_zum_filter(result, config):
                     print("Übersprungen (Bereich/Preis):", product["url"])
                     continue
-                save_product(result, connection)
+                status = speichere_produkt(result, connection, run_id)
                 gespeichert += 1
-                print(product["url"], result)
+                print(status or "unverändert", product["url"], result)
                 if gespeichert >= config["limit"]:
                     break
         body = finish_search_run(connection, run_id)
