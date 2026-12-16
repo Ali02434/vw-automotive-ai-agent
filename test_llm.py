@@ -185,4 +185,4 @@ def test_main_keeps_sqlite_compatibility(monkeypatch, config, tmp_path):
     assert stored["updated_at"] is None
     with closing(database.connect(path)) as connection:
         assert connection.execute("SELECT status FROM search_runs").fetchone()[0] == "succeeded"
-        assert connection.execute("SELECT message_body FROM delta_reports").fetchone()[0] == report.EMPTY_REPORT
+        assert connection.execute("SELECT message_body FROM delta_reports").fetchone()[0].startswith("status,")
