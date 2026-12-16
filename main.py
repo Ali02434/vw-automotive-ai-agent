@@ -12,17 +12,39 @@ from agent.settings import loadconfig
 from agent.shops import find_products
 
 
+def passt_zum_filter(result, config):
+    if result["bereich"] is not None and result["bereich"] not in config["search_areas"]:
+        return False
+
+    preis = result["preis"]
+    if isinstance(preis, (int, float)):
+        if config["min_price"] is not None and preis < config["min_price"]:
+            return False
+        if config["max_price"] is not None and preis > config["max_price"]:
+            return False
+    return True
+
+
 def _search(config, connection):
     start = time.monotonic()
     run_id = start_search_run(connection)
     try:
         shops = find_shops(config) if config["shop_source"] == "brave" else config["shops"]
+        gespeichert = 0
         for shop in shops:
-            for product in find_products(shop, limit=min(3, config["limit"]),
+            if gespeichert >= config["limit"]:
+                break
+            for product in find_products(shop, limit=config["products_per_shop"],
                                          vehicle_keywords=config.get("vehicle_keywords")):
                 result = extract_info(product["text"], config, source_url=product["url"])
+                if not passt_zum_filter(result, config):
+                    print("Übersprungen (Bereich/Preis):", product["url"])
+                    continue
                 save_product(result, connection)
+                gespeichert += 1
                 print(product["url"], result)
+                if gespeichert >= config["limit"]:
+                    break
         body = finish_search_run(connection, run_id)
     except (Exception, KeyboardInterrupt):
         fail_search_run(connection, run_id)

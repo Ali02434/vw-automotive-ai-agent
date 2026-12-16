@@ -9,7 +9,8 @@ llm:
 # "brave"  = Websuche über die Brave Search API (BRAVE_API_KEY in der .env)
 # "config" = feste Liste unter shops
 shop_source: "brave"
-max_shops: 2 # Obergrenze für die Anzahl der Shops pro Suchlauf
+max_shops: 5 # Obergrenze für die Anzahl der Shops pro Suchlauf
+products_per_shop: 3 # Obergrenze für die Anzahl der Produkte pro Shop
 vehicle_keywords: # nur Produkte für dieses Fahrzeug übernehmen
   - "golf 8"
   - "golf viii"
@@ -27,3 +28,10 @@ exclude_domains: # Seiten, die keine Shops sind
 
 shops:
   - "https://www.flamingo-tuning.de/"
+search_areas: 
+  - "Antriebsstrang" 
+  - "Interieur" 
+  - "Exterieur" 
+  - "Software & Elektronik"  
+min_price: 0
+max_price: null
