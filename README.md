@@ -67,39 +67,79 @@ Search and database settings are stored in `config.yaml`.
 | Setting | Description |
 |---|---|
 | `shop_source` | `brave` discovers shops through Brave Search, `config` uses the listed shops |
-| `limit` | Product limit, capped at three offers per shop by the current search entry point |
+| `search_terms` | Search queries sent to Brave |
+| `exclude_domains` | Sites that are skipped because they are not shops (e.g. YouTube, forums) |
+| `max_shops` | Maximum number of shops per search run |
+| `products_per_shop` | Maximum number of products per shop |
+| `limit` | Maximum number of products saved per search run |
+| `vehicle_keywords` | Only products matching one of these terms are kept (e.g. `golf 8`) |
+| `search_areas` | Areas to keep. Products with another area are skipped |
+| `min_price`, `max_price` | Price range. `null` means no limit |
+| `shops` | Fixed shop list, used when `shop_source` is `config` |
 | `llm.model` | Ollama model used for extraction |
 | `llm.url` | Address of the Ollama server |
-| `shops` | Online shops the agent searches |
 | `database.path` | Path to the local SQLite database |
+
+## Delta report and email
+
+Every search run ends with a delta report. It lists all products that are new or whose price changed since the last run. The report is stored in the database (`delta_reports`) and sent by email automatically when recipients are configured. If nothing changed, the email says so.
+
+Products are matched by URL and, within the same shop, by name, so repeated runs do not create duplicates. Only a price change counts as a change. Text fields such as the description are updated in the database but do not appear in the report, because the language model words them slightly differently on every run.
+
+The email settings go into `.env`. Leave `EMAIL_RECEIVERS` empty to run without email. Example for testing with a Gmail account (requires 2-step verification and an [app password](https://myaccount.google.com/apppasswords)):
+
+```
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_SECURITY=starttls
+EMAIL_SENDER=your.name@gmail.com
+EMAIL_PASSWORD=your16letterapppassword
+EMAIL_RECEIVERS=first@example.com,second@example.com
+```
+
+Any address can receive the report, including Outlook. Sending through a private Outlook.com account does not work, because Microsoft only accepts OAuth there. In production, use the company SMTP relay instead. Usually it needs no password, so `EMAIL_PASSWORD` stays empty.
+
+To resend a stored report without a new search (e.g. after a failed delivery), pass the run ID:
+
+```
+python main.py --send-report 3
+```
+
+All settings, the editable email template and error handling are described in the [email guide](doc/e-mail-versand.md).
 
 ## Handover
 
 | Feature | Documentation |
 |---|---|
+| #7 · Search limits and filters | [Settings in `config.yaml`](#usage) |
+| #22 · Shop discovery | Brave Search in [agent/search.py](agent/search.py), product pages in [agent/shops.py](agent/shops.py) |
 | #8 · Product extraction | [Output schema and examples](doc/ticket-8-produktextraktion.md), [classification options and aliases](classification.yaml) |
 | #9 · SQLite storage | [UML model, migration, and timestamp behavior](doc/datenmodell.md) |
 | #12 · Delta report | [Report behavior](doc/datenmodell.md#delta-report-im-prototyp), [example CSV](doc/beispiel-delta-report.csv) |
+| #10, #11 · Duplicates and changes | [Delta report and email](#delta-report-and-email), `speichere_produkt` in [main.py](main.py) |
 | #13 · Email delivery | [SMTP setup, editable template, and retry](doc/e-mail-versand.md) |
 
-The report consumes classified change events. Automatic product matching and change detection are tracked in #10 and #11. Run the automated tests with `python -m pytest -q`.
+Run the automated tests with `python -m pytest -q`.
 
 ## Project structure
 
 ```
 vw-automotive-ai-agent/
 ├── main.py            # Entry point: starts a search run
-├── config.yaml        # Settings (limit, model, shops)
+├── config.yaml        # Settings (search terms, limits, filters, model)
 ├── classification.yaml # Product classification options and aliases
 ├── requirements.txt   # Python dependencies
 ├── agent/
 │   ├── settings.py    # Loads config.yaml
+│   ├── search.py      # Finds shops with the Brave Search API
 │   ├── database.py    # SQLite database  
-│   ├── shops.py       # Fetches shop pages 
+│   ├── shops.py       # Finds product pages in a shop 
 │   ├── llm.py         # Extraction with the local LLM 
 │   ├── report.py      # Delta report
 │   └── mail.py        # SMTP delivery
 ├── templates/         # Editable email text
+├── doc/               # Handover documentation
+├── test_*.py          # Automated tests (pytest)
 ├── data/              # Local database files (not committed)
 └── .vscode/
     └── launch.json    # "Suchlauf starten" run configuration
