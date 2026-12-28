@@ -3,6 +3,7 @@ import sys
 import time
 from contextlib import closing
 from agent.llm import extract_info
+from agent.excel import exportiere_datenbank, report_als_excel
 from agent.mail import MailError, load_mail_settings, send_delta_report
 from agent.search import find_shops
 from agent.settings import loadconfig
@@ -82,16 +83,53 @@ def _search(config, connection):
     return run_id
 
 
+def speichere_excel_report(connection, run_id, config):
+    """Speichert den Delta-Report des Suchlaufs als Excel-Datei."""
+    body = connection.execute(
+        "SELECT message_body FROM delta_reports WHERE run_id = ?", (run_id,)
+    ).fetchone()[0]
+    try:
+        pfad = report_als_excel(body, run_id, config.get("report_folder", "reports"))
+    except PermissionError:
+        print("Excel-Report konnte nicht gespeichert werden. Ist die Datei geöffnet?", file=sys.stderr)
+        return None
+    print(f"Excel-Report gespeichert: {pfad}")
+    return pfad
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Produktsuche und Versand des Delta-Reports")
     parser.add_argument("--send-report", type=int, metavar="SUCHLAUF_ID",
                         help="einen vorhandenen Delta-Report ohne neue Suche versenden")
+    parser.add_argument("--export", action="store_true",
+                        help="alle gespeicherten Produkte als Excel-Datei exportieren")
     args = parser.parse_args(argv)
     config = loadconfig()
 
+    ausgabe = config.get("report_output", "beides")
+    if ausgabe not in ("mail", "excel", "beides"):
+        print("report_output in config.yaml muss mail, excel oder beides sein.", file=sys.stderr)
+        return 1
+
     with closing(connect(get_db_path(config))) as connection:
         init_db(connection)
+
+        if args.export:
+            try:
+                pfad = exportiere_datenbank(connection, config.get("export_folder", "exports"))
+            except PermissionError:
+                print("Export fehlgeschlagen. Ist die Excel-Datei noch geöffnet?", file=sys.stderr)
+                return 1
+            print(f"Export gespeichert: {pfad}")
+            return 0
+
         run_id = args.send_report if args.send_report is not None else _search(config, connection)
+
+        if args.send_report is None and ausgabe in ("excel", "beides"):
+            speichere_excel_report(connection, run_id, config)
+        if args.send_report is None and ausgabe == "excel":
+            return 0
+
         try:
             mail_settings = load_mail_settings()
             if mail_settings is None:

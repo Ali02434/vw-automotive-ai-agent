@@ -16,6 +16,10 @@ Nach einem erfolgreichen Suchlauf verschickt der Agent den gespeicherten Delta-R
 | `EMAIL_SUBJECT` | Einzeiliger Betreff der E-Mail. |
 | `EMAIL_TEMPLATE` | Pfad zur UTF-8-Textvorlage. Relative Pfade beginnen im Projektverzeichnis. Standard ist `templates/delta-report.txt`. |
 
+## Excel statt Mail
+
+Zusätzlich zur Mail speichert der Agent jeden Report als Excel-Datei, z. B. `reports/delta-report-lauf-12.xlsx`. In der `config.yaml` legt `report_output` fest, wie der Report ausgegeben wird: `mail`, `excel` oder `beides` (Standard). Mit `excel` braucht der Agent keine Mail-Zugangsdaten. Der Ordner lässt sich mit `report_folder` ändern, zum Beispiel auf einen mit OneDrive oder SharePoint synchronisierten Ordner.
+
 ## Betreff und Mailtext ändern
 
 Den Betreff in `EMAIL_SUBJECT` setzen. Für eine eigene Anrede, Einleitung oder Signatur die [Standardvorlage](../templates/delta-report.txt) kopieren, bearbeiten und unter `EMAIL_TEMPLATE` eintragen. `$report` muss in der Vorlage stehen und wird durch die CSV oder die Leermeldung ersetzt. `$run_id` lässt sich optional für die Suchlauf-ID verwenden. Ein literales Dollarzeichen wird als `$$` geschrieben.
