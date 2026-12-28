@@ -10,7 +10,7 @@ llm:
 # "config" = feste Liste unter shops
 shop_source: "brave"
 max_shops: 5 # Obergrenze für die Anzahl der Shops pro Suchlauf
-products_per_shop: 3 # Obergrenze für die Anzahl der Produkte pro Shop
+products_per_shop: 3   # Obergrenze für die Anzahl der Produkte pro Shop
 vehicle_keywords: # nur Produkte für dieses Fahrzeug übernehmen
   - "golf 8"
   - "golf viii"
@@ -35,3 +35,8 @@ search_areas:
   - "Software & Elektronik"  
 min_price: 0
 max_price: null
+
+# Ausgabe des Delta-Reports: "mail", "excel" oder "beides"
+report_output: "beides"
+report_folder: "reports" # Ordner für die Excel-Reports
+export_folder: "exports" # Ordner für den Datenbank-Export (python main.py --export)
