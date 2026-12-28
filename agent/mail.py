@@ -1,5 +1,6 @@
-"""Send stored delta reports as configurable plain-text SMTP messages."""
+"""Send stored delta reports as SMTP messages with a table, a text version and an Excel attachment."""
 
+import html
 import os
 import smtplib
 import sqlite3
@@ -17,6 +18,8 @@ from string import Template
 from dotenv import dotenv_values
 
 from agent.database import utc_now
+from agent.excel import report_als_bytes, report_zeilen
+from agent.report import EMPTY_REPORT
 
 
 _ROOT = Path(__file__).resolve().parent.parent
@@ -94,6 +97,86 @@ def load_mail_settings(environment: Mapping[str, str | None] | None = None) -> M
     return MailSettings(host, port, security, sender, receivers, username, password, subject, template)
 
 
+_EXCEL_TYP = "vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+_GRUPPEN = (("neu", "Neu"), ("geändert", "Geändert"))
+MAX_ZEILEN = 20  # so viele Produkte pro Gruppe stehen in der Mail, der Rest nur im Excel-Anhang
+
+
+def _kurz(text, laenge=80):
+    """Kürzt lange Texte und hängt … an."""
+    text = (text or "").strip()
+    if len(text) <= laenge:
+        return text
+    return text[:laenge - 1].rstrip() + "…"
+
+
+def _preis(wert):
+    """1229.0 wird zu 1.229,00 €. Ohne Preis steht ein Strich da."""
+    if not wert:
+        return "–"
+    try:
+        zahl = f"{float(wert):,.2f}"
+    except ValueError:
+        return f"{wert} €"
+    return zahl.replace(",", "X").replace(".", ",").replace("X", ".") + " €"
+
+
+def _als_text(body):
+    """Lesbare Liste für Mailprogramme ohne HTML."""
+    zeilen = report_zeilen(body)
+    if not zeilen:
+        return EMPTY_REPORT
+    teile = []
+    for status, titel in _GRUPPEN:
+        passende = [zeile for zeile in zeilen if zeile["status"] == status]
+        if not passende:
+            continue
+        teile.append(f"{titel} ({len(passende)}):")
+        for zeile in passende[:MAX_ZEILEN]:
+            teile.append(f"- {_kurz(zeile['name'])} | {_preis(zeile['preis'])} | {zeile['quelle']}")
+            teile.append(f"  {zeile['url']}")
+        if len(passende) > MAX_ZEILEN:
+            teile.append(f"… und {len(passende) - MAX_ZEILEN} weitere, siehe Excel-Anhang")
+        teile.append("")
+    teile.append("Alle Felder stehen in der angehängten Excel-Datei.")
+    return "\n".join(teile)
+
+
+def _als_html(body):
+    """Tabelle pro Gruppe (neu, geändert) mit den wichtigsten Spalten."""
+    zeilen = report_zeilen(body)
+    if not zeilen:
+        return f"<p>{EMPTY_REPORT}</p>"
+    teile = []
+    for status, titel in _GRUPPEN:
+        passende = [zeile for zeile in zeilen if zeile["status"] == status]
+        if not passende:
+            continue
+        teile.append(f"<h3 style='margin:16px 0 6px 0'>{titel} ({len(passende)})</h3>")
+        teile.append("<table cellpadding='6' cellspacing='0' border='1' "
+                     "style='border-collapse:collapse;border-color:#d0d7de;font-size:13px'>")
+        teile.append("<tr style='background:#1f4e79;color:#ffffff'>"
+                     "<th align='left' width='320'>Name</th><th align='right' width='90'>Preis</th>"
+                     "<th align='left' width='180'>Shop</th><th align='left' width='130'>Bereich</th>"
+                     "<th align='left' width='100'>Link</th></tr>")
+        for zeile in passende[:MAX_ZEILEN]:
+            teile.append(
+                "<tr>"
+                f"<td>{html.escape(_kurz(zeile['name']))}</td>"
+                f"<td align='right' style='white-space:nowrap'>{html.escape(_preis(zeile['preis']))}</td>"
+                f"<td>{html.escape(zeile['quelle'] or '')}</td>"
+                f"<td>{html.escape(zeile['bereich'] or '')}</td>"
+                f"<td><a href='{html.escape(zeile['url'])}'>Zum Produkt</a></td>"
+                "</tr>"
+            )
+        if len(passende) > MAX_ZEILEN:
+            teile.append(f"<tr><td colspan='5' style='color:#57606a'>… und {len(passende) - MAX_ZEILEN} "
+                         "weitere, siehe Excel-Anhang</td></tr>")
+        teile.append("</table>")
+    teile.append("<p style='color:#57606a'>Alle Felder stehen in der angehängten Excel-Datei.</p>")
+    return "\n".join(teile)
+
+
 def _message(settings: MailSettings, run_id: int, body: str) -> EmailMessage:
     message = EmailMessage(policy=SMTP)
     message["From"] = settings.sender
@@ -101,7 +184,21 @@ def _message(settings: MailSettings, run_id: int, body: str) -> EmailMessage:
     message["Subject"] = settings.subject
     message["Date"] = formatdate(localtime=False)
     message["Message-ID"] = make_msgid(domain=settings.sender.rsplit("@", 1)[1])
-    message.set_content(settings.template.substitute(report=body, run_id=run_id), cte="quoted-printable")
+    message.set_content(settings.template.substitute(report=_als_text(body), run_id=run_id),
+                        cte="quoted-printable")
+
+    # HTML-Version: Vorlage als Text, an der Stelle von $report steht die Tabelle
+    platzhalter = "@@REPORT@@"
+    text = html.escape(settings.template.substitute(report=platzhalter, run_id=run_id))
+    text = text.replace("\n", "<br>\n").replace(platzhalter, _als_html(body))
+    message.add_alternative(
+        f"<html><body style='font-family:Arial,sans-serif;font-size:14px'>{text}</body></html>",
+        subtype="html", cte="quoted-printable",
+    )
+
+    if report_zeilen(body):
+        message.add_attachment(report_als_bytes(body), maintype="application", subtype=_EXCEL_TYP,
+                               filename=f"delta-report-lauf-{run_id}.xlsx")
     return message
 
 

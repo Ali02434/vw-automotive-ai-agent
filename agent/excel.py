@@ -76,8 +76,9 @@ def _als_zahl(preis):
 
 def schreibe_tabelle(zeilen, spalten, pfad, blattname, leer_text):
     """Schreibt die Zeilen als formatierte Excel-Tabelle und gibt den Pfad zurück."""
-    pfad = Path(pfad)
-    pfad.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(pfad, (str, Path)):
+        pfad = Path(pfad)
+        pfad.parent.mkdir(parents=True, exist_ok=True)
 
     mappe = Workbook()
     blatt = mappe.active
@@ -125,13 +126,24 @@ def schreibe_tabelle(zeilen, spalten, pfad, blattname, leer_text):
     return pfad
 
 
+def report_zeilen(body):
+    """Liest den gespeicherten CSV-Report als Liste von Zeilen."""
+    if body.strip() == EMPTY_REPORT:
+        return []
+    return list(csv.DictReader(io.StringIO(body)))
+
+
 def report_als_excel(body, run_id, ordner="reports"):
     """Speichert den Delta-Report eines Suchlaufs als Excel-Datei."""
-    zeilen = []
-    if body.strip() != EMPTY_REPORT:
-        zeilen = list(csv.DictReader(io.StringIO(body)))
     pfad = _ordner(ordner) / f"delta-report-lauf-{run_id}.xlsx"
-    return schreibe_tabelle(zeilen, REPORT_SPALTEN, pfad, "Delta-Report", EMPTY_REPORT)
+    return schreibe_tabelle(report_zeilen(body), REPORT_SPALTEN, pfad, "Delta-Report", EMPTY_REPORT)
+
+
+def report_als_bytes(body):
+    """Erstellt die Excel-Datei des Reports im Speicher, z. B. für den Mail-Anhang."""
+    puffer = io.BytesIO()
+    schreibe_tabelle(report_zeilen(body), REPORT_SPALTEN, puffer, "Delta-Report", EMPTY_REPORT)
+    return puffer.getvalue()
 
 
 def exportiere_datenbank(connection, ordner="exports"):
