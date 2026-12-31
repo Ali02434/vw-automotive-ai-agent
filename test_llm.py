@@ -164,6 +164,7 @@ def test_main_keeps_sqlite_compatibility(monkeypatch, config, tmp_path):
     path = tmp_path / "products.db"
     config.update(shop_source="config", shops=["https://shop.example"])
     config["database"]["path"] = str(path)
+    config["report_folder"] = str(tmp_path / "reports")
     monkeypatch.setattr(main, "loadconfig", lambda: config)
     monkeypatch.setattr(database, "loadconfig", lambda: config)
     monkeypatch.setattr(main, "find_products", lambda *args, **kwargs: [

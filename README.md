@@ -85,7 +85,7 @@ Search and database settings are stored in `config.yaml`.
 
 ## Delta report and email
 
-Every search run ends with a delta report. It lists all products that are new or whose price changed since the last run. The report is stored in the database (`delta_reports`) and sent by email automatically when recipients are configured. If nothing changed, the email says so.
+Every search run ends with a delta report. It lists all products that are new or whose price changed since the last run. The report is stored in the database (`delta_reports`) and sent by email automatically when recipients are configured. The email shows new and changed products as a table (name, price, shop, area, link) and attaches the full report as an Excel file. If nothing changed, the email says so.
 
 Products are matched by URL and, within the same shop, by name, so repeated runs do not create duplicates. Only a price change counts as a change. Text fields such as the description are updated in the database but do not appear in the report, because the language model words them slightly differently on every run.
 
@@ -131,6 +131,7 @@ All settings, the editable email template and error handling are described in th
 | #12 · Delta report | [Report behavior](doc/datenmodell.md#delta-report-im-prototyp), [example CSV](doc/beispiel-delta-report.csv) |
 | #10, #11 · Duplicates and changes | [Delta report and email](#delta-report-and-email), `speichere_produkt` in [main.py](main.py) |
 | #17, #32 · Excel report and export | [agent/excel.py](agent/excel.py), [Delta report and email](#delta-report-and-email) |
+| #33 · Email as table | `_als_html` and `_als_text` in [agent/mail.py](agent/mail.py) |
 | #13 · Email delivery | [SMTP setup, editable template, and retry](doc/e-mail-versand.md) |
 
 Run the automated tests with `python -m pytest -q`.

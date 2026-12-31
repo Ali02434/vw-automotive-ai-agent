@@ -1,6 +1,6 @@
 # Delta-Report per E-Mail
 
-Nach einem erfolgreichen Suchlauf verschickt der Agent den gespeicherten Delta-Report als Klartext-Mail. Die Produktliste steht direkt im Mailtext. Bei einem Lauf ohne Änderungen enthält die Mail die Leermeldung. Die [Beispiel-CSV](beispiel-delta-report.csv) zeigt das Datenformat.
+Nach einem erfolgreichen Suchlauf verschickt der Agent den gespeicherten Delta-Report per Mail. Neue und geänderte Produkte stehen getrennt als Tabelle mit Name, Preis, Shop, Bereich und Link, lange Namen werden nach 80 Zeichen gekürzt. Mailprogramme ohne HTML zeigen dieselbe Liste als Text. Alle Felder hängen als Excel-Datei an. Bei einem Lauf ohne Änderungen enthält die Mail nur die Leermeldung und keinen Anhang. Die [Beispiel-CSV](beispiel-delta-report.csv) zeigt das Datenformat.
 
 ## Versand konfigurieren
 
@@ -22,7 +22,7 @@ Zusätzlich zur Mail speichert der Agent jeden Report als Excel-Datei, z. B. `re
 
 ## Betreff und Mailtext ändern
 
-Den Betreff in `EMAIL_SUBJECT` setzen. Für eine eigene Anrede, Einleitung oder Signatur die [Standardvorlage](../templates/delta-report.txt) kopieren, bearbeiten und unter `EMAIL_TEMPLATE` eintragen. `$report` muss in der Vorlage stehen und wird durch die CSV oder die Leermeldung ersetzt. `$run_id` lässt sich optional für die Suchlauf-ID verwenden. Ein literales Dollarzeichen wird als `$$` geschrieben.
+Den Betreff in `EMAIL_SUBJECT` setzen. Für eine eigene Anrede, Einleitung oder Signatur die [Standardvorlage](../templates/delta-report.txt) kopieren, bearbeiten und unter `EMAIL_TEMPLATE` eintragen. `$report` muss in der Vorlage stehen und wird durch die Produkttabelle oder die Leermeldung ersetzt. `$run_id` lässt sich optional für die Suchlauf-ID verwenden. Ein literales Dollarzeichen wird als `$$` geschrieben.
 
 ## Betrieb und Fehlerfälle
 
@@ -38,7 +38,7 @@ Dieser Befehl startet keine neue Suche. Berichte mit Status `sent` werden übers
 
 ## Versand prüfen
 
-`python -m pytest -q test_mail.py` prüft unter anderem die CSV im Mailtext, eine bearbeitete Vorlage, Empfängerablehnung und den erneuten Versand. Für die Abnahme beim Betreiber ein freigegebenes SMTP-Relay und ein Testpostfach konfigurieren. Einen vorhandenen Bericht mit einem neuen und einem geänderten Testangebot versenden und im Postfach prüfen, ob beide Zeilen samt Quell-URLs im Mailtext stehen.
+`python -m pytest -q test_mail.py` prüft unter anderem Tabelle, Textversion und Excel-Anhang, eine bearbeitete Vorlage, Empfängerablehnung und den erneuten Versand. Für die Abnahme beim Betreiber ein freigegebenes SMTP-Relay und ein Testpostfach konfigurieren. Einen vorhandenen Bericht mit einem neuen und einem geänderten Testangebot versenden und im Postfach prüfen, ob beide Produkte samt Links in der Tabelle stehen und die Excel-Datei anhängt.
 
 Der Versandstatus lässt sich lokal in SQLite nachsehen.
 

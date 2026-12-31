@@ -46,7 +46,7 @@ def _stored_report(connection):
     return run_id, report.finish_search_run(connection, run_id)
 
 
-def test_sends_csv_inline_with_configured_template_once(connection, settings, smtp, tmp_path):
+def test_sends_table_text_and_excel_with_configured_template_once(connection, settings, smtp, tmp_path):
     template = tmp_path / "vorlage.txt"
     template.write_text("Hallo Team,\nSuchlauf $run_id\n\n$report\n\nViele Grüße\n", encoding="utf-8")
     mail_settings = mail.load_mail_settings({**settings, "EMAIL_SUBJECT": "VW – Tagesübersicht",
@@ -62,11 +62,17 @@ def test_sends_csv_inline_with_configured_template_once(connection, settings, sm
     message = BytesParser(policy=policy.default).parsebytes(smtp.data.call_args.args[0])
     assert message["Subject"] == "VW – Tagesübersicht"
     assert str(message["To"]) == "report@example.com, pruefung@example.com"
-    assert message.get_content_type() == "text/plain"
-    text = message.get_content().replace("\r\n", "\n")
+    assert message.get_content_type() == "multipart/mixed"
+    text = message.get_body(preferencelist=("plain",)).get_content().replace("\r\n", "\n")
     assert f"Hallo Team,\nSuchlauf {run_id}" in text
-    assert body.replace("\r\n", "\n") in text
-    assert "neu,Neu: Ambientelicht" in text and "geändert,Geändert: Auspuff" in text
+    assert "Neu (1):\n- Neu: Ambientelicht" in text
+    assert "Geändert (1):\n- Geändert: Auspuff" in text
+    assert "https://test.example/new" in text
+    html_text = message.get_body(preferencelist=("html",)).get_content()
+    assert "<table" in html_text and "Neu: Ambientelicht" in html_text
+    assert "href='https://test.example/changed'" in html_text
+    anhaenge = list(message.iter_attachments())
+    assert [anhang.get_filename() for anhang in anhaenge] == [f"delta-report-lauf-{run_id}.xlsx"]
     status = connection.execute("SELECT message_body, delivery_status, sent_at FROM delta_reports").fetchone()
     assert status["message_body"] == body
     assert status["delivery_status"] == "sent"
@@ -106,7 +112,8 @@ def test_mail_settings_require_valid_address_and_report_placeholder(settings, tm
 
 def test_cli_can_retry_failed_delivery_without_new_search(monkeypatch, tmp_path, smtp, settings, capsys):
     path = tmp_path / "cli.db"
-    config = {"database": {"path": str(path)}, "shop_source": "config", "shops": []}
+    config = {"database": {"path": str(path)}, "shop_source": "config", "shops": [],
+              "report_folder": str(tmp_path / "reports")}
     monkeypatch.setattr(main, "loadconfig", lambda: config)
     monkeypatch.setattr(main, "load_mail_settings", lambda: mail.load_mail_settings(settings))
     smtp.data.return_value = (451, b"try again later")
@@ -119,3 +126,31 @@ def test_cli_can_retry_failed_delivery_without_new_search(monkeypatch, tmp_path,
     with closing(database.connect(path)) as connection:
         assert connection.execute("SELECT COUNT(*) FROM search_runs").fetchone()[0] == 1
         assert connection.execute("SELECT delivery_status FROM delta_reports").fetchone()[0] == "sent"
+
+
+def test_long_names_are_shortened_and_empty_report_has_no_attachment(settings):
+    mail_settings = mail.load_mail_settings(settings)
+    langer_name = "Sehr langer Produktname " * 10
+    body = ("status,name,beschreibung,preis,url,bereich,kategorie,modifikation,legalitaet,quelle,quellentyp,tags\n"
+            f"neu,{langer_name},,1229.0,https://shop.example/a,Exterieur,,,,shop.example,Shop,\n")
+    message = mail._message(mail_settings, 3, body)
+    text = message.get_body(preferencelist=("plain",)).get_content()
+    assert "…" in text and langer_name not in text
+    assert "1.229,00 €" in text
+
+    leer = mail._message(mail_settings, 4, report.EMPTY_REPORT)
+    assert list(leer.iter_attachments()) == []
+    assert report.EMPTY_REPORT in leer.get_body(preferencelist=("plain",)).get_content()
+
+
+def test_mail_shows_at_most_max_rows_per_group(settings):
+    mail_settings = mail.load_mail_settings(settings)
+    kopf = "status,name,beschreibung,preis,url,bereich,kategorie,modifikation,legalitaet,quelle,quellentyp,tags\n"
+    zeilen = "".join(f"neu,Produkt {i},,10,https://shop.example/{i},,,,,shop.example,Shop,\n" for i in range(25))
+    message = mail._message(mail_settings, 5, kopf + zeilen)
+    text = message.get_body(preferencelist=("plain",)).get_content()
+    assert "Neu (25):" in text
+    assert "Produkt 19" in text and "Produkt 20" not in text
+    assert "… und 5 weitere, siehe Excel-Anhang" in text
+    html_text = message.get_body(preferencelist=("html",)).get_content()
+    assert "Produkt 20" not in html_text and "und 5 weitere" in html_text
