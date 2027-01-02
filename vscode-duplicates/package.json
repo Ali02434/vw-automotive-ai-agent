@@ -1,0 +1,16 @@
+{
+  "name": "vw-duplicate-review",
+  "displayName": "VW Duplikatprüfung",
+  "description": "Shopübergreifende Produktangebote lokal vergleichen",
+  "publisher": "vw-automotive-agent",
+  "version": "0.1.0",
+  "engines": { "vscode": "^1.85.0" },
+  "extensionKind": ["workspace"],
+  "main": "./extension.js",
+  "files": ["extension.js"],
+  "contributes": {
+    "commands": [
+      { "command": "vwDuplicates.review", "title": "Duplikate prüfen" }
+    ]
+  }
+}

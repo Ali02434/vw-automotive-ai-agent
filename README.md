@@ -168,3 +168,7 @@ vw-automotive-ai-agent/
 - Halil Yesilöz
 
 Project with Companies, Leibniz Universität Hannover
+
+## Duplikate in VS Code prüfen
+
+Nach dem Suchlauf in der Befehlspalette **Duplikate prüfen** öffnen. Dort lassen sich Angebote zweier Shops vergleichen, zusammenführen oder getrennt lassen. Die [Duplikat- und Rechercheanleitung](doc/duplikate-und-webrecherche.md) erklärt die lokale Installation der Erweiterung, die Prüfansicht und die Meldungen des Brave-Suchlaufs.

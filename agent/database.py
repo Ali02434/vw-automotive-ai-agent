@@ -79,7 +79,15 @@ _DUPLICATE_SCHEMA = (
         UNIQUE(left_id, right_id),
         CHECK(left_id < right_id)
     )""",
-
+    """CREATE TABLE IF NOT EXISTS product_groups (
+        id INTEGER PRIMARY KEY REFERENCES products(id),
+        updated_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS product_group_members (
+        product_id INTEGER PRIMARY KEY REFERENCES products(id),
+        group_id INTEGER NOT NULL REFERENCES product_groups(id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS product_group_members_group ON product_group_members(group_id)",
 )
 
 _AMOUNT = r"[0-9]+(?:\.[0-9]+)?"
@@ -298,6 +306,12 @@ def save_product(
                     (*changes.values(), utc_now(), url),
                 )
             row = connection.execute("SELECT * FROM products WHERE url = ?", (url,)).fetchone()
+            if existing is not None:
+                connection.execute(
+                    """UPDATE product_groups SET updated_at = ? WHERE id =
+                       (SELECT group_id FROM product_group_members WHERE product_id = ?)""",
+                    (row["updated_at"], row["id"]),
+                )
             return _read_product(row)
     finally:
         if own:

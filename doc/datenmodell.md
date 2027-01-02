@@ -96,3 +96,7 @@ Der Suchlauf initialisiert das Schema beim Start. Version 1 ergänzt die Produkt
 4. Der Report startet mit `delivery_status = pending`. Nach erfolgreicher Übergabe an SMTP setzt der Agent `sent` und `sent_at`. Bei einem SMTP-Fehler steht der Bericht mit Status `failed` für einen erneuten Versand bereit. Die [Versanddokumentation](e-mail-versand.md) beschreibt die Einrichtung und den Betrieb.
 
 Die SMTP-Zugangsdaten liegen in der lokalen Konfiguration außerhalb der Datenbank.
+
+## Shopübergreifende Produktidentität
+
+Schema 5 ergänzt Kandidaten und bestätigte Produktgruppen. `products` bleibt die Tabelle für einzelne Shop-Angebote. `duplicate_candidates` speichert ein sortiertes Angebotspaar, die Modellbegründung und die menschliche Entscheidung. `product_group_members` ordnet bestätigte Angebote einer `product_groups`-Zeile mit Änderungsdatum zu. Preisgrenzen werden aus den aktuellen Einzelangeboten abgeleitet. Siehe [Duplikat- und Rechercheanleitung](duplikate-und-webrecherche.md).

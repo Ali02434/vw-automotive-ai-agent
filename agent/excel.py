@@ -12,6 +12,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from agent.database import list_products
 from agent.report import EMPTY_REPORT
+from agent.duplicates import price_ranges
 
 PROJEKT_ORDNER = Path(__file__).resolve().parent.parent
 
@@ -83,12 +84,16 @@ def schreibe_tabelle(zeilen, spalten, pfad, blattname, leer_text):
     mappe = Workbook()
     blatt = mappe.active
     blatt.title = blattname
+    _fuellen(blatt, zeilen, spalten, leer_text)
+    mappe.save(pfad)
+    return pfad
 
+
+def _fuellen(blatt, zeilen, spalten, leer_text):
     if not zeilen:
         blatt["A1"] = leer_text
         blatt.column_dimensions["A"].width = 50
-        mappe.save(pfad)
-        return pfad
+        return
 
     # Kopfzeile
     blatt.append([ueberschrift for feld, ueberschrift, breite in spalten])
@@ -117,13 +122,11 @@ def schreibe_tabelle(zeilen, spalten, pfad, blattname, leer_text):
 
     # Als Excel-Tabelle mit Filter in der Kopfzeile
     letzte_spalte = get_column_letter(len(spalten))
-    tabelle = Table(displayName="Produkte", ref=f"A1:{letzte_spalte}{len(zeilen) + 1}")
+    tabelle = Table(displayName="Angebote" if blatt.title == "Angebote" else "Produkte", ref=f"A1:{letzte_spalte}{len(zeilen) + 1}")
     tabelle.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True)
     blatt.add_table(tabelle)
     blatt.freeze_panes = "A2"
 
-    mappe.save(pfad)
-    return pfad
 
 
 def report_zeilen(body):
@@ -149,6 +152,33 @@ def report_als_bytes(body):
 def exportiere_datenbank(connection, ordner="exports"):
     """Exportiert alle gespeicherten Produkte als Excel-Datei."""
     produkte = list_products(connection)
+    zuordnung = dict(connection.execute("SELECT product_id, group_id FROM product_group_members"))
+    geaendert = dict(connection.execute("SELECT id, updated_at FROM product_groups"))
+    angebote = {}
+    for produkt in produkte:
+        gruppe = zuordnung.get(produkt["id"], produkt["id"])
+        angebote.setdefault(gruppe, []).append({**produkt, "produkt_id": gruppe})
+    uebersicht = []
+    for gruppe, zeilen in angebote.items():
+        erster = zeilen[0]
+        preise = []
+        for preis in price_ranges(zeilen):
+            einheit = f" pro {preis['unit']}" if preis["unit"] else ""
+            preise.append(f"{preis['min'] or 'offen'} bis {preis['max'] or 'offen'} EUR{einheit}")
+        uebersicht.append({
+            **erster,
+            "updated_at": geaendert.get(gruppe, erster["updated_at"]),
+            "quellen": ", ".join(sorted({zeile["quelle"] or zeile["url"] for zeile in zeilen})),
+            "preisbereich": "; ".join(preise),
+        })
     pfad = _ordner(ordner) / f"produkte-{date.today().isoformat()}.xlsx"
-    return schreibe_tabelle(produkte, EXPORT_SPALTEN, pfad, "Produkte",
-                            "Die Datenbank enthält noch keine Produkte.")
+    pfad.parent.mkdir(parents=True, exist_ok=True)
+    mappe = Workbook()
+    produkte_blatt = mappe.active
+    produkte_blatt.title = "Produkte"
+    spalten = EXPORT_SPALTEN + [("quellen", "Quellen", 34), ("preisbereich", "Preisbereich", 34)]
+    _fuellen(produkte_blatt, uebersicht, spalten, "Die Datenbank enthält noch keine Produkte.")
+    _fuellen(mappe.create_sheet("Angebote"), [row for rows in angebote.values() for row in rows],
+             [("produkt_id", "Produkt-ID", 13), *EXPORT_SPALTEN], "Keine Angebote.")
+    mappe.save(pfad)
+    return pfad
