@@ -2,11 +2,21 @@
 
 import json
 import re
+import sys
+from dataclasses import dataclass
 from collections import deque
 from urllib.parse import urljoin, urlsplit, urldefrag
 
 import requests
 from bs4 import BeautifulSoup
+
+from agent.search import safe_url, web_host
+
+
+@dataclass
+class CrawlStats:
+    attempted: int = 0
+    readable: int = 0
 
 
 MODIFICATION = re.compile(
@@ -62,9 +72,10 @@ def _is_product_page(soup):
     return bool(soup.find("h1") and price and cart)
 
 
-def find_products(shop_url, limit=3, max_pages=40, vehicle_keywords=None):
+def find_products(shop_url, limit=3, max_pages=40, vehicle_keywords=None, *, stats=None):
     """Return product URLs and visible text found by following internal links."""
-    host = urlsplit(shop_url).netloc
+    stats = CrawlStats() if stats is None else stats
+    host = web_host(shop_url)
     queue, seen, products = deque([shop_url]), set(), []
 
     while queue and len(seen) < max_pages and len(products) < limit:
@@ -72,14 +83,28 @@ def find_products(shop_url, limit=3, max_pages=40, vehicle_keywords=None):
         if url in seen:
             continue
         seen.add(url)
+        stats.attempted += 1
         try:
+            if not web_host(url):
+                raise ValueError("ungültige HTTP(S)-Adresse")
             response = requests.get(url, timeout=10)
             response.raise_for_status()
-        except requests.RequestException as exc:
-            print(f"Abruf fehlgeschlagen: {url}: {exc}")
+            content_type = response.headers.get("Content-Type", "")
+            if isinstance(content_type, str) and content_type and not any(kind in content_type.lower()
+                                        for kind in ("text/html", "application/xhtml+xml")):
+                raise ValueError("kein HTML")
+            soup = BeautifulSoup(response.text, "html.parser")
+            visible = soup.body or soup
+            if not visible.get_text(" ", strip=True):
+                raise ValueError("kein lesbarer Inhalt")
+        except (requests.RequestException, ValueError) as exc:
+            reason = str(exc) if not isinstance(exc, requests.RequestException) else type(exc).__name__
+            if isinstance(exc, requests.RequestException) and exc.response is not None:
+                reason = f"HTTP {exc.response.status_code}"
+            print(f"Abruf fehlgeschlagen: {safe_url(url)} ({reason})", file=sys.stderr)
             continue
 
-        soup = BeautifulSoup(response.text, "html.parser")
+        stats.readable += 1
         title = soup.find("h1")
         if _is_product_page(soup):
             title_text = title.get_text(" ", strip=True) if title else ""
@@ -101,9 +126,11 @@ def find_products(shop_url, limit=3, max_pages=40, vehicle_keywords=None):
 
         links = []
         for link in soup.select("a[href]"):
-            target = urldefrag(urljoin(url, link["href"])).url
-            parts = urlsplit(target)
-            if parts.scheme in ("http", "https") and parts.netloc == host and target not in seen:
+            try:
+                target = urldefrag(urljoin(url, link["href"])).url
+            except ValueError:
+                continue
+            if web_host(target) == host and target not in seen:
                 # passt der Link zum Fahrzeug? (Adresse oder Linktext)
                 fits = _fits_vehicle(target + " " + link.get_text(" ", strip=True), vehicle_keywords)
                 links.append((target, fits))

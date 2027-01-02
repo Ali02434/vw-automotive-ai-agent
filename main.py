@@ -5,9 +5,9 @@ from contextlib import closing
 from agent.llm import extract_info
 from agent.excel import exportiere_datenbank, report_als_excel
 from agent.mail import MailError, load_mail_settings, send_delta_report
-from agent.search import find_shops
+from agent.search import SearchError, find_shops
 from agent.settings import loadconfig
-from agent.shops import find_products
+from agent.shops import CrawlStats, find_products
 from agent.database import connect, get_db_path, init_db, save_product, get_product_by_url
 from agent.report import fail_search_run, finish_search_run, start_search_run, record_product_change
 
@@ -36,17 +36,18 @@ def ist_duplikat(result, connection):
 
 def speichere_produkt(result, connection, run_id):
     """Speichert ein Produkt und merkt es für den Delta-Report vor, wenn es neu oder geändert ist"""
-    vorher = get_product_by_url( result["url"], connection)
-    if vorher is None and ist_duplikat(result, connection):
-        return "duplikat"
-    produkt = save_product(result, connection)
-    if vorher is None:
-        status = "new"
-    elif produkt["preis"] != vorher["preis"]:
-        status = "changed"
-    else: 
-        return None
     with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        vorher = get_product_by_url(result["url"], connection)
+        if vorher is None and ist_duplikat(result, connection):
+            return "duplikat"
+        produkt = save_product(result, connection)
+        if vorher is None:
+            status = "new"
+        elif produkt["preis"] != vorher["preis"]:
+            status = "changed"
+        else:
+            return None
         record_product_change(connection, run_id, produkt, status)
     return status
 
@@ -58,20 +59,28 @@ def _search(config, connection):
     try:
         shops = find_shops(config) if config["shop_source"] == "brave" else config["shops"]
         gespeichert = 0
+        aenderungen = 0
+        stats = CrawlStats()
         for shop in shops:
             if gespeichert >= config["limit"]:
                 break
             for product in find_products(shop, limit=config.get("products_per_shop",3),
-                                         vehicle_keywords=config.get("vehicle_keywords")):
+                                         vehicle_keywords=config.get("vehicle_keywords"), stats=stats):
                 result = extract_info(product["text"], config, source_url=product["url"])
                 if not passt_zum_filter(result, config):
                     print("Übersprungen (Bereich/Preis):", product["url"])
                     continue
                 status = speichere_produkt(result, connection, run_id)
                 gespeichert += 1
+                aenderungen += status in ("new", "changed")
                 print(status or "unverändert", product["url"], result)
                 if gespeichert >= config["limit"]:
                     break
+        print(f"Webabrufe: {stats.attempted} versucht, {stats.readable} lesbar, "
+              f"{stats.attempted - stats.readable} fehlgeschlagen. "
+              f"{aenderungen} Angebote neu oder mit geändertem Preis.")
+        if stats.attempted and not stats.readable:
+            raise SearchError("Keine der abgerufenen Seiten war lesbar.")
         body = finish_search_run(connection, run_id)
     except (Exception, KeyboardInterrupt):
         fail_search_run(connection, run_id)
@@ -123,7 +132,11 @@ def main(argv=None):
             print(f"Export gespeichert: {pfad}")
             return 0
 
-        run_id = args.send_report if args.send_report is not None else _search(config, connection)
+        try:
+            run_id = args.send_report if args.send_report is not None else _search(config, connection)
+        except SearchError as exc:
+            print(f"Suchlauf fehlgeschlagen: {exc}", file=sys.stderr)
+            return 1
 
         if args.send_report is None and ausgabe in ("excel", "beides"):
             speichere_excel_report(connection, run_id, config)
