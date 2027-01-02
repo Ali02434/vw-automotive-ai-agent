@@ -14,7 +14,7 @@ from typing import Any
 from agent.classification import FIELDS as CLASSIFICATION_FIELDS, load_classification
 from agent.settings import loadconfig
 
-_SCHEMA_VERSION = 4
+_SCHEMA_VERSION = 5
 _NEW_FIELDS = ("bereich", "kategorie", "modifikation", "legalitaet", "quelle", "quellentyp", "tags")
 PRODUCT_FIELDS = ("name", "beschreibung", "preis", "url", *_NEW_FIELDS)
 
@@ -64,6 +64,22 @@ _REPORT_SCHEMA = (
         snapshot_json TEXT NOT NULL
     )""",
     "CREATE INDEX IF NOT EXISTS product_changes_pending ON product_changes(id) WHERE report_id IS NULL",
+)
+
+_DUPLICATE_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS duplicate_candidates (
+        id INTEGER PRIMARY KEY,
+        left_id INTEGER NOT NULL REFERENCES products(id),
+        right_id INTEGER NOT NULL REFERENCES products(id),
+        identity TEXT NOT NULL,
+        verdict TEXT NOT NULL CHECK(verdict IN ('plausibel', 'unsicher', 'verschieden')),
+        evidence TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('pending', 'confirmed', 'rejected', 'resolved', 'dismissed')),
+        decided_at TEXT,
+        UNIQUE(left_id, right_id),
+        CHECK(left_id < right_id)
+    )""",
+
 )
 
 _AMOUNT = r"[0-9]+(?:\.[0-9]+)?"
@@ -173,6 +189,9 @@ def init_db(conn: sqlite3.Connection | None = None) -> sqlite3.Connection:
                     _migrate_classification(connection)
                 if version < 4:
                     for statement in _REPORT_SCHEMA:
+                        connection.execute(statement)
+                if version < 5:
+                    for statement in _DUPLICATE_SCHEMA:
                         connection.execute(statement)
                 if version < _SCHEMA_VERSION:
                     connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")

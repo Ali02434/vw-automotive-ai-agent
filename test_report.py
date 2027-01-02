@@ -30,7 +30,7 @@ def test_migrates_report_schema_without_creating_baseline_changes(tmp_path, prev
         database.init_db(conn)
         database.init_db(conn)
 
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
         assert database.get_product_by_id(7, conn)["name"] == "Bestand"
         assert conn.execute("SELECT COUNT(*) FROM product_changes").fetchone()[0] == 0
         assert report.finish_search_run(conn, report.start_search_run(conn)) == report.EMPTY_REPORT
@@ -44,7 +44,7 @@ def test_migration_preserves_reports_from_local_preview(connection):
 
     database.init_db(connection)
 
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
     assert report.finish_search_run(connection, run_id) == report.EMPTY_REPORT
     assert connection.execute("SELECT COUNT(*) FROM delta_reports").fetchone()[0] == 1
 

@@ -5,6 +5,7 @@ from contextlib import closing
 from agent.llm import extract_info
 from agent.excel import exportiere_datenbank, report_als_excel
 from agent.mail import MailError, load_mail_settings, send_delta_report
+from agent.duplicates import scan
 from agent.search import SearchError, find_shops
 from agent.settings import loadconfig
 from agent.shops import CrawlStats, find_products
@@ -81,6 +82,9 @@ def _search(config, connection):
               f"{aenderungen} Angebote neu oder mit geändertem Preis.")
         if stats.attempted and not stats.readable:
             raise SearchError("Keine der abgerufenen Seiten war lesbar.")
+        new_candidates, pending = scan(connection, config)
+        print(f"Duplikate: {new_candidates} neu, {pending} offen. "
+              "In VS Code: Duplikate prüfen.")
         body = finish_search_run(connection, run_id)
     except (Exception, KeyboardInterrupt):
         fail_search_run(connection, run_id)
